@@ -42,6 +42,12 @@ constexpr const char CARDSNX_NRO_URL[] = "https://github.com/ad3333m/CardsNX/rel
 constexpr const char CARDSNX_TOGGLE_URL[] = "https://github.com/ad3333m/CardsNX/releases/latest/download/NXToggle.nro";
 
 /*
+NEXTENDO NETWORK (Prelude-Nextendo)
+*/
+constexpr const char NEXTENDO_RELEASES_API[] = "https://git.nextendo.network/api/v1/repos/NextendoNetwork/Prelude-Nextendo/releases?limit=1";
+constexpr const char NEXTENDO_FALLBACK_URL[] = "https://git.nextendo.network/NextendoNetwork/Prelude-Nextendo/releases/download/v5.0.2/nextendo.nro";
+
+/*
 DO NOT CHANGE THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING
 */
 

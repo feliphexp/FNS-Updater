@@ -217,6 +217,57 @@ void FnsHomebrewsTab::populateHomebrews()
         dialog->open();
     });
     this->addView(restoreHomeItem);
+
+    // Secao 3: Nextendo Network (Prelude-Nextendo)
+    this->addView(new brls::Header("Nextendo Network (Prelude-Nextendo)"));
+
+    brls::Label* nextendoDesc = new brls::Label(
+        brls::LabelStyle::DESCRIPTION,
+        "Cliente oficial Prelude-Nextendo para alternar entre modo Nintendo e Nextendo Network (Save Data Cloud, patches online e serviços comunitários).\n"
+        "Instala automaticamente em /switch/Nextendo/nextendo.nro buscando sempre a última release.",
+        true);
+    this->addView(nextendoDesc);
+
+    bool nextendoInstalled = std::filesystem::exists("/switch/Nextendo/nextendo.nro", ec) ||
+                             std::filesystem::exists("/switch/nextendo.nro", ec);
+
+    brls::ListItem* nextendoItem = new brls::ListItem(
+        fmt::format("{}Prelude-Nextendo (nextendo.nro)", nextendoInstalled ? "\u2605 " : ""),
+        "Baixa sempre a versão mais recente de git.nextendo.network (~25 MB) para /switch/Nextendo/");
+    nextendoItem->setValue(nextendoInstalled ? "\u2605 Instalado" : "Baixar (~25 MB)");
+    nextendoItem->setHeight(LISTITEM_HEIGHT + 22);
+    nextendoItem->getClickEvent()->subscribe([this](brls::View* view) {
+        std::string versionTag = "Mais recente";
+        std::string downloadUrl = NEXTENDO_FALLBACK_URL;
+        std::string releaseBody = "Cliente oficial Prelude-Nextendo instalado em /switch/Nextendo/nextendo.nro.";
+
+        nlohmann::ordered_json rels;
+        download::getRequest(NEXTENDO_RELEASES_API, rels);
+        if (rels.is_array() && !rels.empty() && rels[0].is_object()) {
+            const auto& latest = rels[0];
+            if (latest.contains("tag_name") && latest["tag_name"].is_string()) {
+                versionTag = latest["tag_name"].get<std::string>();
+            }
+            if (latest.contains("body") && latest["body"].is_string() && !latest["body"].get<std::string>().empty()) {
+                releaseBody = latest["body"].get<std::string>();
+            }
+            if (latest.contains("assets") && latest["assets"].is_array()) {
+                for (const auto& asset : latest["assets"]) {
+                    if (asset.contains("name") && asset.contains("browser_download_url") &&
+                        asset["name"].is_string() && asset["browser_download_url"].is_string()) {
+                        std::string name = util::lowerCase(asset["name"].get<std::string>());
+                        if (name.size() >= 4 && name.substr(name.size() - 4) == ".nro") {
+                            downloadUrl = asset["browser_download_url"].get<std::string>();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        this->installHomebrew("Prelude-Nextendo", versionTag, downloadUrl, releaseBody, "Nextendo", "nextendo.nro", false);
+    });
+    this->addView(nextendoItem);
 }
 
 void FnsHomebrewsTab::installHomebrew(
