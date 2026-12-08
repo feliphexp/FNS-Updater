@@ -35,6 +35,13 @@ constexpr const char SAVES_CATALOG_URL[] = "https://raw.githubusercontent.com/oh
 constexpr const char JKSV_DIR_PATH[] = "/JKSV/";
 
 /*
+CARDSNX (ad3333m/CardsNX) - MENU HOME CUSTOMIZADO
+*/
+constexpr const char CARDSNX_FULL_ZIP_URL[] = "https://github.com/ad3333m/CardsNX/releases/latest/download/CardsNX-full.zip";
+constexpr const char CARDSNX_NRO_URL[] = "https://github.com/ad3333m/CardsNX/releases/latest/download/CardsNX.nro";
+constexpr const char CARDSNX_TOGGLE_URL[] = "https://github.com/ad3333m/CardsNX/releases/latest/download/NXToggle.nro";
+
+/*
 DO NOT CHANGE THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING
 */
 

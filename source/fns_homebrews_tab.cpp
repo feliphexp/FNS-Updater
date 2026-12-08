@@ -125,6 +125,98 @@ void FnsHomebrewsTab::populateHomebrews()
 
         this->addView(item);
     }
+
+    // Secao 2: CardsNX (ad3333m/CardsNX) - Menu HOME Customizado
+    this->addView(new brls::Header("CardsNX — Menu HOME Customizado (ad3333m/CardsNX)"));
+
+    brls::Label* cardsDesc = new brls::Label(
+        brls::LabelStyle::DESCRIPTION,
+        "Novo Menu HOME para Switch com capas em cards, Discord, Álbum e Música.\n"
+        "A instalação completa coloca cada arquivo automaticamente em /atmosphere/contents/0100000000001000/, /switch/SwitchU/, /switch/NXToggle/ e /switch/CardsNX/.",
+        true);
+    this->addView(cardsDesc);
+
+    std::error_code ec;
+    bool cardsHomeInstalled = std::filesystem::exists("/atmosphere/contents/0100000000001000", ec) &&
+                              std::filesystem::exists("/switch/SwitchU", ec);
+    bool cardsAppInstalled = std::filesystem::exists("/switch/CardsNX/CardsNX.nro", ec);
+    bool nxToggleInstalled = std::filesystem::exists("/switch/NXToggle/NXToggle.nro", ec);
+
+    // 1) CardsNX Completo (CardsNX-full.zip -> raiz "/")
+    brls::ListItem* cardsFullItem = new brls::ListItem(
+        fmt::format("{}CardsNX Completo (Menu HOME + NXToggle)", cardsHomeInstalled ? "\u2605 " : ""),
+        "Extrai CardsNX-full.zip (~90 MB) na raiz do SD colocando cada arquivo na pasta correta");
+    cardsFullItem->setValue(cardsHomeInstalled ? "\u2605 Instalado" : "Baixar (~90 MB)");
+    cardsFullItem->setHeight(LISTITEM_HEIGHT + 22);
+    cardsFullItem->getClickEvent()->subscribe([this](brls::View* view) {
+        std::string body =
+            "Instalação Completa do CardsNX (ad3333m/CardsNX):\n\n"
+            "• /atmosphere/contents/0100000000001000/ (Menu HOME)\n"
+            "• /switch/SwitchU/ (arquivos e recursos)\n"
+            "• /switch/NXToggle/NXToggle.nro (liga/desliga e temas)\n"
+            "• /switch/CardsNX/CardsNX.nro (versão app)\n\n"
+            "Após concluir, reinicie o Switch para ativar o CardsNX!";
+        this->installHomebrew("CardsNX Completo", "Mais recente", CARDSNX_FULL_ZIP_URL, body, "CardsNX", "CardsNX.nro", true);
+    });
+    this->addView(cardsFullItem);
+
+    // 2) CardsNX App avulso (CardsNX.nro -> /switch/CardsNX/CardsNX.nro)
+    brls::ListItem* cardsAppItem = new brls::ListItem(
+        fmt::format("{}CardsNX App (sem alterar o Menu HOME)", cardsAppInstalled ? "\u2605 " : ""),
+        "Instala apenas /switch/CardsNX/CardsNX.nro (~27 MB) para abrir pelo Homebrew Menu");
+    cardsAppItem->setValue(cardsAppInstalled ? "\u2605 Instalado" : "Baixar (~27 MB)");
+    cardsAppItem->setHeight(LISTITEM_HEIGHT + 22);
+    cardsAppItem->getClickEvent()->subscribe([this](brls::View* view) {
+        this->installHomebrew(
+            "CardsNX App",
+            "Mais recente",
+            CARDSNX_NRO_URL,
+            "Instala o CardsNX como aplicativo normal em /switch/CardsNX/CardsNX.nro sem modificar o Menu HOME original.",
+            "CardsNX",
+            "CardsNX.nro",
+            false);
+    });
+    this->addView(cardsAppItem);
+
+    // 3) NXToggle (NXToggle.nro -> /switch/NXToggle/NXToggle.nro)
+    brls::ListItem* nxToggleItem = new brls::ListItem(
+        fmt::format("{}NXToggle (Ativar/Desativar e Temas do CardsNX)", nxToggleInstalled ? "\u2605 " : ""),
+        "Instala /switch/NXToggle/NXToggle.nro (~10 MB) para gerenciar o CardsNX");
+    nxToggleItem->setValue(nxToggleInstalled ? "\u2605 Instalado" : "Baixar (~10 MB)");
+    nxToggleItem->setHeight(LISTITEM_HEIGHT + 22);
+    nxToggleItem->getClickEvent()->subscribe([this](brls::View* view) {
+        this->installHomebrew(
+            "NXToggle",
+            "Mais recente",
+            CARDSNX_TOGGLE_URL,
+            "Instala o NXToggle em /switch/NXToggle/NXToggle.nro para ativar/desativar o CardsNX e escolher temas/layouts.",
+            "NXToggle",
+            "NXToggle.nro",
+            false);
+    });
+    this->addView(nxToggleItem);
+
+    // 4) Restaurar Menu HOME original (remove /atmosphere/contents/0100000000001000)
+    brls::ListItem* restoreHomeItem = new brls::ListItem(
+        "Restaurar Menu HOME Original (Desativar CardsNX)",
+        "Remove /atmosphere/contents/0100000000001000 para voltar ao Menu HOME padrão do Switch");
+    restoreHomeItem->setValue("Restaurar");
+    restoreHomeItem->setHeight(LISTITEM_HEIGHT + 20);
+    restoreHomeItem->getClickEvent()->subscribe([](brls::View* view) {
+        brls::Dialog* dialog = new brls::Dialog(
+            "Deseja desativar o CardsNX (removendo /atmosphere/contents/0100000000001000)?\n\n"
+            "Na próxima reinicialização o Switch voltará ao Menu HOME original.");
+        dialog->addButton("menus/common/no"_i18n, [dialog](brls::View* v) { dialog->close(); });
+        dialog->addButton("menus/common/yes"_i18n, [dialog](brls::View* v) {
+            dialog->close();
+            std::error_code rec;
+            std::filesystem::remove_all("/atmosphere/contents/0100000000001000", rec);
+            util::showDialogBoxInfo("Menu HOME original restaurado!\nReinicie o console para aplicar.");
+        });
+        dialog->setCancelable(true);
+        dialog->open();
+    });
+    this->addView(restoreHomeItem);
 }
 
 void FnsHomebrewsTab::installHomebrew(
