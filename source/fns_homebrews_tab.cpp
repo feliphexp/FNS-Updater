@@ -67,7 +67,7 @@ void FnsHomebrewsTab::populateHomebrews()
             "FNS-Doctor",
             "FNS-Doctor.nro",
             "FNS-Doctor.nro",
-            true
+            false
         },
         {
             "FNS-Album",
@@ -99,82 +99,26 @@ void FnsHomebrewsTab::populateHomebrews()
     };
 
     for (const auto& hb : catalog) {
-        std::string apiUrl = fmt::format(FNS_REPO_LATEST_URL, hb.repoName);
-        nlohmann::ordered_json release;
-        download::getRequest(apiUrl, release, {"accept: application/vnd.github.v3+json"});
-
-        std::string versionTag = "latest";
+        // Carregamento instantaneo (0 chamadas HTTP no startup, zero rate-limit!)
+        // Os links /releases/latest/download/ sempre baixam a versao mais recente do GitHub.
+        std::string versionTag = "Mais recente";
         std::string downloadUrl = fmt::format(
             "https://github.com/{}/{}/releases/latest/download/{}",
             GITHUB_USER, hb.repoName, hb.fallbackAsset);
         std::string releaseBody = hb.description;
-        int64_t assetSize = 0;
         bool isZip = false;
-
-        if (!release.empty() && release.contains("tag_name") && release["tag_name"].is_string()) {
-            versionTag = release["tag_name"].get<std::string>();
-            if (release.contains("body") && release["body"].is_string() && !release["body"].get<std::string>().empty()) {
-                releaseBody = release["body"].get<std::string>();
-            }
-
-            if (release.contains("assets") && release["assets"].is_array()) {
-                std::string zipUrl, nroUrl;
-                int64_t zipSize = 0, nroSize = 0;
-
-                for (const auto& asset : release["assets"]) {
-                    if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
-                    std::string assetName = asset["name"].get<std::string>();
-                    std::string assetUrl = asset["browser_download_url"].get<std::string>();
-                    int64_t sz = asset.contains("size") ? asset["size"].get<int64_t>() : 0;
-
-                    if (endsWithInsensitive(assetName, "-SD.zip") || endsWithInsensitive(assetName, ".zip")) {
-                        if (zipUrl.empty() || endsWithInsensitive(assetName, "-SD.zip")) {
-                            zipUrl = assetUrl;
-                            zipSize = sz;
-                        }
-                    }
-                    else if (endsWithInsensitive(assetName, ".nro")) {
-                        if (nroUrl.empty()) {
-                            nroUrl = assetUrl;
-                            nroSize = sz;
-                        }
-                    }
-                }
-
-                if (hb.preferZip && !zipUrl.empty()) {
-                    downloadUrl = zipUrl;
-                    assetSize = zipSize;
-                    isZip = true;
-                }
-                else if (!nroUrl.empty()) {
-                    downloadUrl = nroUrl;
-                    assetSize = nroSize;
-                    isZip = false;
-                }
-                else if (!zipUrl.empty()) {
-                    downloadUrl = zipUrl;
-                    assetSize = zipSize;
-                    isZip = true;
-                }
-            }
-        }
 
         std::string expectedPath1 = fmt::format("{}{}/{}", SWITCH_DIR_PATH, hb.folderName, hb.nroFilename);
         std::string expectedPath2 = fmt::format("{}{}", SWITCH_DIR_PATH, hb.nroFilename);
         bool installed = std::filesystem::exists(expectedPath1) || std::filesystem::exists(expectedPath2);
 
-        std::string sizeStr = formatSizeMB(assetSize);
-        std::string title = fmt::format("{}{} ({})",
+        std::string title = fmt::format("{}{}",
             installed ? "\u2605 " : "",
-            hb.displayName,
-            versionTag);
-        if (!sizeStr.empty()) {
-            title += fmt::format(" - {}", sizeStr);
-        }
+            hb.displayName);
 
         brls::ListItem* item = new brls::ListItem(title, hb.description);
         item->setValue(installed ? "menus/fns_homebrews/installed"_i18n : "menus/fns_homebrews/download"_i18n);
-        item->setHeight(LISTITEM_HEIGHT + 24);
+        item->setHeight(LISTITEM_HEIGHT + 22);
         item->getClickEvent()->subscribe([this, hb, versionTag, downloadUrl, releaseBody, isZip](brls::View* view) {
             this->installHomebrew(hb.displayName, versionTag, downloadUrl, releaseBody, hb.folderName, hb.nroFilename, isZip);
         });

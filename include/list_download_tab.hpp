@@ -12,6 +12,8 @@ private:
     nlohmann::ordered_json nxlinks;
     contentType type;
     int size = 0;
+    bool loaded = false;
+    std::string cachedVer;
     void createList(std::string& sVer);
     void createList(contentType type, std::string& sVer);
     void setDescription(std::string& sVer);
@@ -20,4 +22,5 @@ private:
 
 public:
     ListDownloadTab(const contentType type, const nlohmann::ordered_json& nxlinks = nlohmann::ordered_json::object());
+    void willAppear(bool resetState = false) override;
 };

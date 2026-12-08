@@ -1,6 +1,7 @@
 #include "utils.hpp"
 
 #include <switch.h>
+#include <curl/curl.h>
 
 #include <chrono>
 #include <filesystem>
@@ -284,12 +285,32 @@ namespace util {
 
     std::string getLatestTag()
     {
-        nlohmann::ordered_json tag;
-        download::getRequest(fmt::format(APP_INFO, GITHUB_USER), tag, {"accept: application/vnd.github.v3+json"});
-        if (tag.find("tag_name") != tag.end())
-            return tag["tag_name"];
-        else
-            return "";
+        // Usa redirect de /releases/latest (zero rate-limit da API do GitHub e ~10x mais rapido!)
+        CURL* curl = curl_easy_init();
+        if (!curl) return "";
+
+        std::string url = fmt::format("https://github.com/{}/FNS-Updater/releases/latest", GITHUB_USER);
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "FNS-Updater");
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+
+        CURLcode res = curl_easy_perform(curl);
+        char* effectiveUrl = nullptr;
+        std::string tag = "";
+        if (res == CURLE_OK && curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &effectiveUrl) == CURLE_OK && effectiveUrl != nullptr) {
+            std::string eff(effectiveUrl);
+            size_t pos = eff.find("/tag/");
+            if (pos != std::string::npos) {
+                tag = eff.substr(pos + 5);
+            }
+        }
+        curl_easy_cleanup(curl);
+        return tag;
     }
 
     std::string downloadFileToString(const std::string& url)
@@ -523,23 +544,9 @@ MY METHODS
 
     std::string getMOTD(bool& bAlwaysShow)
     {
-        std::string text = "";
-        nlohmann::ordered_json json;
-        download::getRequest(NXLINKS_URL, json);
-        if (json.size())
-        {
-            if (json.find(fmt::format(MOTD_KEY, util::upperCase(BASE_FOLDER_NAME))) != json.end())
-            {
-                bool enabled = json[fmt::format(MOTD_KEY, util::upperCase(BASE_FOLDER_NAME))]["enabled"];
-                if (enabled)
-                {
-                    text = json[fmt::format(MOTD_KEY, util::upperCase(BASE_FOLDER_NAME))]["message"];
-                    bAlwaysShow = json[fmt::format(MOTD_KEY, util::upperCase(BASE_FOLDER_NAME))]["always_show"];
-                }
-            }
-        }
-
-        return text;
+        // Evita 3 downloads redundantes de nx-links no startup
+        bAlwaysShow = false;
+        return "";
     }
 
     void createForwarderConfig()

@@ -20,11 +20,17 @@ using namespace i18n::literals;
 ListDownloadTab::ListDownloadTab(const contentType type, const nlohmann::ordered_json& nxlinks) : brls::List(), type(type), nxlinks(nxlinks)
 {
     SetSysFirmwareVersion ver;
-    std::string sVer = R_SUCCEEDED(setsysGetFirmwareVersion(&ver)) ? ver.display_version : "menus/main/not_found"_i18n;
+    this->cachedVer = R_SUCCEEDED(setsysGetFirmwareVersion(&ver)) ? ver.display_version : "menus/main/not_found"_i18n;
 
-    this->setDescription(sVer);
+    this->setDescription(this->cachedVer);
+}
 
-    this->createList(sVer);
+void ListDownloadTab::willAppear(bool resetState)
+{
+    brls::List::willAppear(resetState);
+    if (this->loaded) return;
+    this->loaded = true;
+    this->createList(this->cachedVer);
 }
 
 void ListDownloadTab::createList(std::string& sVer)

@@ -47,6 +47,13 @@ AmsTab::AmsTab(const nlohmann::json& nxlinks, const bool erista) : brls::List()
         (erista ? "\n" + "menus/ams_update/erista_rev"_i18n : "\n" + "menus/ams_update/mariko_rev"_i18n),
         true);
     this->addView(this->description);
+}
+
+void AmsTab::willAppear(bool resetState)
+{
+    brls::List::willAppear(resetState);
+    if (this->loaded) return;
+    this->loaded = true;
 
     // Secao 1: Kefir (rashevskyv/kefir)
     this->addView(new brls::Header("menus/ams_update/kefir_header"_i18n));

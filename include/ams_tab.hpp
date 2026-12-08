@@ -10,10 +10,12 @@ private:
     brls::ListItem* listItem;
     brls::Label* description;
     bool erista;
+    bool loaded = false;
     void CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista);
     void CreateKefirItems();
     void CreateOqbItems();
 
 public:
     AmsTab(const nlohmann::json& nxlinks, const bool erista = true);
+    void willAppear(bool resetState = false) override;
 };
