@@ -21,16 +21,32 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
             frame->nextStage();
         }
         else if (isUpdating && std::filesystem::exists(util::getCurrentNroPath() + ".new")) {
-            // Libera o lock do romfs no .nro atual, substitui pelo .nro.new e reinicia o app
             std::string nroPath = util::getCurrentNroPath();
             std::string tmpPath = nroPath + ".new";
-            romfsExit();
             std::error_code ec;
-            std::filesystem::remove(nroPath, ec);
-            std::filesystem::rename(tmpPath, nroPath, ec);
-            std::string arg = "\"" + nroPath + "\"";
-            envSetNextLoad(nroPath.c_str(), arg.c_str());
-            brls::Application::quit();
+            auto tmpSize = std::filesystem::file_size(tmpPath, ec);
+
+            if (!ec && tmpSize > 1000000) {
+                // Libera o lock do romfs no .nro atual
+                romfsExit();
+
+                // Tenta std::remove + std::rename (mais confiavel que std::filesystem::rename no libnx)
+                std::remove(nroPath.c_str());
+                if (std::rename(tmpPath.c_str(), nroPath.c_str()) != 0) {
+                    // Fallback: copia byte a byte para cima do .nro atual
+                    fs::copyFile(tmpPath, nroPath);
+                    std::remove(tmpPath.c_str());
+                }
+
+                std::string sdmcPath = (nroPath.rfind("sdmc:", 0) == 0) ? nroPath : ("sdmc:" + nroPath);
+                std::string arg = "\"" + sdmcPath + "\"";
+                envSetNextLoad(sdmcPath.c_str(), arg.c_str());
+                brls::Application::quit();
+            }
+            else {
+                std::remove(tmpPath.c_str());
+                util::showDialogBoxInfo("Erro: o arquivo baixado está incompleto ou inválido. Tente atualizar novamente.");
+            }
         }
         else if (this->done) {
             brls::Application::pushView(new MainFrame());
