@@ -1,6 +1,7 @@
 #include "saves_tab.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <json.hpp>
 #include <set>
@@ -52,17 +53,61 @@ namespace {
 
 SavesTab::SavesTab() : brls::List()
 {
+    // Abertura 100% instantanea e leve em RAM: carrega o catalogo sob demanda ao clicar!
     brls::Label* desc = new brls::Label(
         brls::LabelStyle::DESCRIPTION,
         "menus/saves/description"_i18n,
         true);
     this->addView(desc);
 
-    this->loadSaves();
+    this->addView(new brls::Header("Acesso Rápido (JKSV)"));
+
+    brls::ListItem* installedBtn = new brls::ListItem(
+        "\u2605 Saves para meus jogos instalados",
+        "Detecta automaticamente os jogos no seu Switch e lista os saves prontos");
+    installedBtn->setValue("Abrir");
+    installedBtn->setHeight(LISTITEM_HEIGHT + 22);
+    installedBtn->getClickEvent()->subscribe([this](brls::View* view) {
+        this->openInstalledPopup();
+    });
+    this->addView(installedBtn);
+
+    brls::ListItem* searchBtn = new brls::ListItem(
+        "menus/saves/search_button"_i18n,
+        "Digite o nome de qualquer jogo (ex: Mario, Zelda, Pokemon, Kirby)");
+    searchBtn->setValue("Buscar");
+    searchBtn->setHeight(LISTITEM_HEIGHT + 22);
+    searchBtn->getClickEvent()->subscribe([this](brls::View* view) {
+        this->openSearchPopup();
+    });
+    this->addView(searchBtn);
+
+    this->addView(new brls::Header("Navegar no Catálogo Completo (A–Z)"));
+
+    const std::pair<std::string, std::pair<char, char>> ranges[4] = {
+        {"Jogos A – F", {'A', 'F'}},
+        {"Jogos G – M", {'G', 'M'}},
+        {"Jogos N – S", {'N', 'S'}},
+        {"Jogos T – Z / 0–9", {'T', 'Z'}}
+    };
+
+    for (const auto& r : ranges) {
+        brls::ListItem* rangeItem = new brls::ListItem(r.first);
+        rangeItem->setValue("JKSV .zip");
+        rangeItem->setHeight(LISTITEM_HEIGHT);
+        char fromC = r.second.first;
+        char toC = r.second.second;
+        rangeItem->getClickEvent()->subscribe([this, fromC, toC](brls::View* view) {
+            this->openBrowseLetterPopup(fromC, toC);
+        });
+        this->addView(rangeItem);
+    }
 }
 
-void SavesTab::loadSaves()
+void SavesTab::ensureCatalogLoaded()
 {
+    if (this->catalogLoaded) return;
+
     std::set<std::string> installedSet;
     std::vector<std::string> tids = extract::getInstalledTitlesNs();
     for (const auto& t : tids) {
@@ -80,7 +125,7 @@ void SavesTab::loadSaves()
                 if (!item.contains("url") || !item["url"].is_string()) continue;
 
                 std::string url = item["url"].get<std::string>();
-                if (!endsWithZip(url)) continue;  // Mantem apenas .zip compativeis diretamente com JKSV
+                if (!endsWithZip(url)) continue;
 
                 SaveEntry entry;
                 entry.titleId = (item.contains("id") && item["id"].is_string()) ? util::upperCase(item["id"].get<std::string>()) : "";
@@ -99,41 +144,8 @@ void SavesTab::loadSaves()
         }
     }
 
-    if (this->allSaves.empty()) {
-        brls::Label* notFound = new brls::Label(brls::LabelStyle::SMALL, "menus/main/links_not_found"_i18n, true);
-        notFound->setHorizontalAlign(NVG_ALIGN_CENTER);
-        this->addView(notFound);
-        return;
-    }
-
-    // Botao de pesquisa por nome do jogo
-    brls::ListItem* searchItem = new brls::ListItem(
-        "menus/saves/search_button"_i18n,
-        fmt::format("menus/saves/search_desc"_i18n, this->allSaves.size()));
-    searchItem->setValue("Buscar");
-    searchItem->setHeight(LISTITEM_HEIGHT + 16);
-    searchItem->getClickEvent()->subscribe([this](brls::View* view) {
-        this->openSearchPopup();
-    });
-    this->addView(searchItem);
-
-    // Secao 1: Saves para jogos instalados no console
-    std::vector<SaveEntry> installedSaves;
-    for (const auto& s : this->allSaves) {
-        if (s.installed) installedSaves.push_back(s);
-    }
-
-    if (!installedSaves.empty()) {
-        this->addView(new brls::Header("menus/saves/installed_header"_i18n));
-        for (const auto& s : installedSaves) {
-            this->addView(this->createSaveItem(s));
-        }
-    }
-
-    // Secao 2: Catalogo completo
-    this->addView(new brls::Header(fmt::format("menus/saves/all_header"_i18n, this->allSaves.size())));
-    for (const auto& s : this->allSaves) {
-        this->addView(this->createSaveItem(s));
+    if (!this->allSaves.empty()) {
+        this->catalogLoaded = true;
     }
 }
 
@@ -154,8 +166,45 @@ brls::ListItem* SavesTab::createSaveItem(const SaveEntry& entry)
     return item;
 }
 
+void SavesTab::openInstalledPopup()
+{
+    this->ensureCatalogLoaded();
+    if (this->allSaves.empty()) {
+        util::showDialogBoxInfo("menus/main/links_not_found"_i18n);
+        return;
+    }
+
+    brls::List* list = new brls::List();
+    int found = 0;
+    for (const auto& s : this->allSaves) {
+        if (s.installed) {
+            list->addView(this->createSaveItem(s));
+            found++;
+        }
+    }
+
+    if (found == 0) {
+        brls::Label* emptyLbl = new brls::Label(
+            brls::LabelStyle::REGULAR,
+            "Nenhum save correspondente aos jogos instalados foi encontrado.\nUse a busca ou navegue pelo catálogo A–Z!",
+            true);
+        emptyLbl->setHorizontalAlign(NVG_ALIGN_CENTER);
+        list->addView(emptyLbl);
+    }
+
+    brls::AppletFrame* popupContent = new brls::AppletFrame(true, true);
+    popupContent->setContentView(list);
+    brls::PopupFrame::open(fmt::format("Seus Jogos Instalados ({})", found), popupContent, "", "");
+}
+
 void SavesTab::openSearchPopup()
 {
+    this->ensureCatalogLoaded();
+    if (this->allSaves.empty()) {
+        util::showDialogBoxInfo("menus/main/links_not_found"_i18n);
+        return;
+    }
+
     std::string query;
     if (!brls::Swkbd::openForText([&query](std::string text) { query = text; }, "Digite o nome do jogo", "", 64, "", 0, "Buscar", "Ex: Mario, Zelda, Pokemon")) {
         return;
@@ -171,6 +220,7 @@ void SavesTab::openSearchPopup()
             util::lowerCase(s.saveTitle).find(lowerQuery) != std::string::npos) {
             resultsList->addView(this->createSaveItem(s));
             found++;
+            if (found >= 50) break;
         }
     }
 
@@ -183,6 +233,38 @@ void SavesTab::openSearchPopup()
     brls::AppletFrame* popupContent = new brls::AppletFrame(true, true);
     popupContent->setContentView(resultsList);
     brls::PopupFrame::open(fmt::format("Busca: {} ({})", query, found), popupContent, "", "");
+}
+
+void SavesTab::openBrowseLetterPopup(char fromLetter, char toLetter)
+{
+    this->ensureCatalogLoaded();
+    if (this->allSaves.empty()) {
+        util::showDialogBoxInfo("menus/main/links_not_found"_i18n);
+        return;
+    }
+
+    brls::List* list = new brls::List();
+    int found = 0;
+
+    for (const auto& s : this->allSaves) {
+        if (s.gameName.empty()) continue;
+        char first = static_cast<char>(std::toupper(static_cast<unsigned char>(s.gameName[0])));
+        bool match = (first >= fromLetter && first <= toLetter) || (toLetter == 'Z' && !std::isalpha(static_cast<unsigned char>(first)));
+        if (match) {
+            list->addView(this->createSaveItem(s));
+            found++;
+        }
+    }
+
+    if (found == 0) {
+        brls::Label* emptyLbl = new brls::Label(brls::LabelStyle::REGULAR, "Nenhum save nesta faixa.", true);
+        emptyLbl->setHorizontalAlign(NVG_ALIGN_CENTER);
+        list->addView(emptyLbl);
+    }
+
+    brls::AppletFrame* popupContent = new brls::AppletFrame(true, true);
+    popupContent->setContentView(list);
+    brls::PopupFrame::open(fmt::format("Saves {}–{} ({})", fromLetter, toLetter, found), popupContent, "", "");
 }
 
 void SavesTab::downloadSave(const SaveEntry& entry)

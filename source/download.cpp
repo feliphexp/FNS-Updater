@@ -458,6 +458,9 @@ namespace download {
         curl_easy_setopt(curl_handle, CURLOPT_WRITEFUNCTION, WriteMemoryCallback2);
         curl_easy_setopt(curl_handle, CURLOPT_WRITEDATA, (void*)&chunk);
         curl_easy_setopt(curl_handle, CURLOPT_USERAGENT, API_AGENT);
+        curl_easy_setopt(curl_handle, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl_handle, CURLOPT_CONNECTTIMEOUT, 8L);
+        curl_easy_setopt(curl_handle, CURLOPT_TIMEOUT, 15L);
 
         curl_easy_setopt(curl_handle, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_perform(curl_handle);
@@ -506,6 +509,9 @@ namespace download {
         curl_easy_setopt(curl_handle, CURLOPT_WRITEFUNCTION, WriteMemoryCallback2);
         curl_easy_setopt(curl_handle, CURLOPT_WRITEDATA, (void*)&chunk);
         curl_easy_setopt(curl_handle, CURLOPT_USERAGENT, API_AGENT);
+        curl_easy_setopt(curl_handle, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl_handle, CURLOPT_CONNECTTIMEOUT, 8L);
+        curl_easy_setopt(curl_handle, CURLOPT_TIMEOUT, 15L);
 
         curl_easy_setopt(curl_handle, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_perform(curl_handle);

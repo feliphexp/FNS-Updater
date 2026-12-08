@@ -101,36 +101,18 @@ namespace extract {
     std::vector<std::string> getInstalledTitlesNs()
     {
         std::vector<std::string> titles;
-
-        NsApplicationRecord* records = new NsApplicationRecord[MaxTitleCount]();
-        NsApplicationControlData* controlData = NULL;
-
+        constexpr s32 MAX_RECORDS = 2048;
+        std::vector<NsApplicationRecord> records(MAX_RECORDS);
         s32 recordCount = 0;
-        u64 controlSize = 0;
 
-        if (R_SUCCEEDED(nsListApplicationRecord(records, MaxTitleCount, 0, &recordCount))) {
+        if (R_SUCCEEDED(nsListApplicationRecord(records.data(), MAX_RECORDS, 0, &recordCount))) {
+            titles.reserve(recordCount);
             for (s32 i = 0; i < recordCount; i++) {
-                controlSize = 0;
-                free(controlData);
-                controlData = (NsApplicationControlData*)malloc(sizeof(NsApplicationControlData));
-                if (controlData == NULL) {
-                    break;
+                if (records[i].application_id != 0) {
+                    titles.push_back(util::formatApplicationId(records[i].application_id));
                 }
-                else {
-                    memset(controlData, 0, sizeof(NsApplicationControlData));
-                }
-
-                if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, records[i].application_id, controlData, sizeof(NsApplicationControlData), &controlSize))) continue;
-
-                if (controlSize < sizeof(controlData->nacp)) {
-                    continue;
-                }
-
-                titles.push_back(util::formatApplicationId(records[i].application_id));
             }
-            free(controlData);
         }
-        delete[] records;
         std::sort(titles.begin(), titles.end());
         return titles;
     }

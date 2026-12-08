@@ -18,17 +18,12 @@ using namespace i18n::literals;
 
 CheatsTab::CheatsTab() : brls::List()
 {
-    std::string dbVersion = util::downloadFileToString(CHEATS_DB_VERSION_URL);
-    dbVersion = util::trim(dbVersion);
-    if (dbVersion.empty() || dbVersion.size() > 32) {
-        dbVersion = "Mais recente";
-    }
-
+    // Abertura instantanea: zero downloads bloqueantes no startup
     std::vector<std::string> installed = extract::getInstalledTitlesNs();
 
     brls::Label* desc = new brls::Label(
         brls::LabelStyle::DESCRIPTION,
-        fmt::format("menus/cheats/description"_i18n, dbVersion, installed.size()),
+        fmt::format("menus/cheats/description"_i18n, "Mais recente", installed.size()),
         true);
     this->addView(desc);
 

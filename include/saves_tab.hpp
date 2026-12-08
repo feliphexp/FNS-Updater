@@ -19,9 +19,12 @@ class SavesTab : public brls::List
 {
 private:
     std::vector<SaveEntry> allSaves;
+    bool catalogLoaded = false;
 
-    void loadSaves();
+    void ensureCatalogLoaded();
     void openSearchPopup();
+    void openInstalledPopup();
+    void openBrowseLetterPopup(char fromLetter, char toLetter);
     void downloadSave(const SaveEntry& entry);
     brls::ListItem* createSaveItem(const SaveEntry& entry);
 
