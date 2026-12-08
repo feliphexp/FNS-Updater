@@ -62,10 +62,15 @@ void UpdateTab::CreateStagedFrames(const std::string& operation)
     stagedFrame->setTitle(operation);
 
     stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, [nroUrl]() {
-        fs::createTree("/switch/FNS-Updater/");
+        std::string nroPath = util::getCurrentNroPath();
+        std::string tmpPath = nroPath + ".new";
+        std::filesystem::path p(nroPath);
+        if (p.has_parent_path()) {
+            fs::createTree(p.parent_path().string() + "/");
+        }
         std::error_code ec;
-        std::filesystem::remove("/switch/FNS-Updater/FNS-Updater.nro.new", ec);
-        long status = download::downloadFile(nroUrl, "/switch/FNS-Updater/FNS-Updater.nro.new", OFF);
+        std::filesystem::remove(tmpPath, ec);
+        long status = download::downloadFile(nroUrl, tmpPath, OFF);
         ProgressEvent::instance().setStatusCode(status);
         ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
     }));

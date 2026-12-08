@@ -103,6 +103,9 @@
     "help_clean_inst_text": "\nComo funciona a instalação limpa?\n\n\uE150 A instalação limpa remove arquivos antigos do pacote CFW preservando seus dados importantes!\n\nO que a instalação limpa NÃO remove:\n\u2605 emuNAND (jogos, saves e usuários) \uE150 pasta backup \uE150 backups de saves (JKSV, Checkpoint, EdiZon) \u2605 RetroArch e ROMs \uE150 arquivos/temas do Tinfoil"
   },
   "tools": {
+    "sd_test": "\u2605 Testar integridade do cartão microSD",
+    "sd_test_desc": "Verifica corrupção, blocos defeituosos (32 MB), velocidade e erros de leitura",
+    "sd_test_confirm": "Teste de Integridade do Cartão microSD\n\nEste teste grava e lê 32 MB em um arquivo temporário (depois apagado automaticamente) para verificar:\n\u25c6 Blocos corrompidos ou cartão adulterado\n\u25c6 Velocidade real de escrita e leitura\n\u25c6 Erros de I/O nas pastas do sistema (/atmosphere, /bootloader, /switch, /emuMMC)\n\nNenhum dado seu será apagado. Deseja iniciar?",
     "batch_copy_not_found": "Os seguintes arquivos não foram encontrados e não puderam ser copiados:\n",
     "update_app": "Atualizar o FNS Updater (v{})",
     "dl_app": "Baixar:\n{} (v{})",

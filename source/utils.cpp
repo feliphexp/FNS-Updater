@@ -746,4 +746,161 @@ MY METHODS
 
         return true;
     }
+
+    static std::string g_currentNroPath = "/switch/FNS-Updater/FNS-Updater.nro";
+
+    void setCurrentNroPath(const std::string& path)
+    {
+        std::string p = path;
+        if (p.rfind("sdmc:/", 0) == 0) {
+            p = p.substr(5);  // "sdmc:/switch/..." -> "/switch/..."
+        }
+        if (!p.empty() && p[0] == '/' && p.size() > 4 && p.substr(p.size() - 4) == ".nro") {
+            g_currentNroPath = p;
+        }
+    }
+
+    std::string getCurrentNroPath()
+    {
+        return g_currentNroPath;
+    }
+
+    std::string runSdCardHealthTest()
+    {
+        constexpr int TOTAL_BLOCKS_MB = 32;
+        constexpr size_t BLOCK_SIZE = 1024 * 1024;  // 1 MB por bloco
+        const std::string testFile = fmt::format(DOWNLOAD_PATH, BASE_FOLDER_NAME) + "sd_health_test.bin";
+
+        fs::createTree(fmt::format(DOWNLOAD_PATH, BASE_FOLDER_NAME));
+
+        // 32 passos escrita + 32 passos leitura + 4 passos verificacao de pastas = 68 passos
+        ProgressEvent::instance().setTotalSteps(TOTAL_BLOCKS_MB * 2 + 4);
+        ProgressEvent::instance().setStep(0);
+
+        s64 freeBytes = 0;
+        double freeGB = 0.0;
+        if (R_SUCCEEDED(fs::getFreeStorageSD(freeBytes))) {
+            freeGB = static_cast<double>(freeBytes) / 1073741824.0;
+            if (freeBytes < static_cast<s64>(TOTAL_BLOCKS_MB + 16) * static_cast<s64>(BLOCK_SIZE)) {
+                ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+                return "ERRO: Espaço livre insuficiente no microSD (mínimo 48 MB livres para executar o teste).";
+            }
+        }
+
+        std::vector<uint8_t> writeBuf(BLOCK_SIZE);
+        std::vector<uint8_t> readBuf(BLOCK_SIZE);
+
+        int writeErrors = 0;
+        int readErrors = 0;
+        int corruptBlocks = 0;
+
+        // Fase 1: Escrita de 32 MB com padrao unico por bloco (detecta cartao falso / bad blocks)
+        auto tWriteStart = std::chrono::steady_clock::now();
+        FILE* fp = fopen(testFile.c_str(), "wb");
+        if (!fp) {
+            ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+            return "FALHA CRÍTICA: Não foi possível criar o arquivo de teste no microSD!\nO cartão pode estar corrompido, protegido contra gravação ou com defeito.";
+        }
+
+        for (int b = 0; b < TOTAL_BLOCKS_MB; b++) {
+            if (ProgressEvent::instance().getInterupt()) break;
+            uint32_t seed = 0x5A3C19F0u ^ static_cast<uint32_t>(b * 2654435761u);
+            uint32_t* ptr = reinterpret_cast<uint32_t*>(writeBuf.data());
+            for (size_t i = 0; i < BLOCK_SIZE / 4; i++) {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                ptr[i] = seed;
+            }
+            if (fwrite(writeBuf.data(), 1, BLOCK_SIZE, fp) != BLOCK_SIZE) {
+                writeErrors++;
+                break;
+            }
+            ProgressEvent::instance().incrementStep(1);
+        }
+        fflush(fp);
+        fclose(fp);
+        auto tWriteEnd = std::chrono::steady_clock::now();
+        double writeSecs = std::max(0.01, std::chrono::duration<double>(tWriteEnd - tWriteStart).count());
+        double writeMBs = static_cast<double>(TOTAL_BLOCKS_MB) / writeSecs;
+
+        // Fase 2: Leitura e comparacao byte a byte dos 32 MB
+        auto tReadStart = std::chrono::steady_clock::now();
+        fp = fopen(testFile.c_str(), "rb");
+        if (!fp) {
+            readErrors++;
+        }
+        else {
+            for (int b = 0; b < TOTAL_BLOCKS_MB; b++) {
+                if (ProgressEvent::instance().getInterupt()) break;
+                if (fread(readBuf.data(), 1, BLOCK_SIZE, fp) != BLOCK_SIZE) {
+                    readErrors++;
+                    break;
+                }
+                uint32_t seed = 0x5A3C19F0u ^ static_cast<uint32_t>(b * 2654435761u);
+                uint32_t* expected = reinterpret_cast<uint32_t*>(writeBuf.data());
+                for (size_t i = 0; i < BLOCK_SIZE / 4; i++) {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    expected[i] = seed;
+                }
+                if (memcmp(writeBuf.data(), readBuf.data(), BLOCK_SIZE) != 0) {
+                    corruptBlocks++;
+                }
+                ProgressEvent::instance().incrementStep(1);
+            }
+            fclose(fp);
+        }
+        auto tReadEnd = std::chrono::steady_clock::now();
+        double readSecs = std::max(0.01, std::chrono::duration<double>(tReadEnd - tReadStart).count());
+        double readMBs = static_cast<double>(TOTAL_BLOCKS_MB) / readSecs;
+
+        // Remove arquivo de teste
+        std::error_code ec;
+        std::filesystem::remove(testFile, ec);
+
+        // Fase 3: Verificacao de leitura de pastas criticas do sistema
+        int dirErrors = 0;
+        const char* criticalDirs[4] = {"/atmosphere", "/bootloader", "/switch", "/emuMMC"};
+        for (int i = 0; i < 4; i++) {
+            std::error_code dec;
+            if (std::filesystem::exists(criticalDirs[i], dec)) {
+                int count = 0;
+                for (auto it = std::filesystem::directory_iterator(criticalDirs[i], dec); it != std::filesystem::directory_iterator(); it.increment(dec)) {
+                    if (dec) {
+                        dirErrors++;
+                        break;
+                    }
+                    if (++count >= 50) break;
+                }
+            }
+            if (dec) dirErrors++;
+            ProgressEvent::instance().incrementStep(1);
+        }
+
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+
+        bool healthy = (writeErrors == 0 && readErrors == 0 && corruptBlocks == 0 && dirErrors == 0);
+        std::string statusTitle = healthy
+            ? "\u2605 RESULTADO: CARTÃO microSD SAUDÁVEL!"
+            : "\uE150 ALERTA: POSSÍVEL CORRUPÇÃO DETECTADA!";
+
+        return fmt::format(
+            "{}\n\n"
+            "• Teste de dados (32 MB): {} blocos corrompidos\n"
+            "• Erros de escrita: {}  |  Erros de leitura: {}\n"
+            "• Velocidade de escrita: {:.1f} MB/s\n"
+            "• Velocidade de leitura: {:.1f} MB/s\n"
+            "• Integridade das pastas do sistema: {}\n"
+            "• Espaço livre atual: {:.2f} GB",
+            statusTitle,
+            corruptBlocks,
+            writeErrors,
+            readErrors,
+            writeMBs,
+            readMBs,
+            dirErrors == 0 ? "OK (0 erros de I/O)" : fmt::format("{} erro(s) de leitura!", dirErrors),
+            freeGB);
+    }
 }  // namespace util

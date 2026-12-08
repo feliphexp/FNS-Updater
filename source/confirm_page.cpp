@@ -20,13 +20,16 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
         if (!frame->isLastStage()) {
             frame->nextStage();
         }
-        else if (isUpdating && std::filesystem::exists("/switch/FNS-Updater/FNS-Updater.nro.new")) {
+        else if (isUpdating && std::filesystem::exists(util::getCurrentNroPath() + ".new")) {
             // Libera o lock do romfs no .nro atual, substitui pelo .nro.new e reinicia o app
+            std::string nroPath = util::getCurrentNroPath();
+            std::string tmpPath = nroPath + ".new";
             romfsExit();
             std::error_code ec;
-            std::filesystem::remove("/switch/FNS-Updater/FNS-Updater.nro", ec);
-            std::filesystem::rename("/switch/FNS-Updater/FNS-Updater.nro.new", "/switch/FNS-Updater/FNS-Updater.nro", ec);
-            envSetNextLoad("/switch/FNS-Updater/FNS-Updater.nro", "\"/switch/FNS-Updater/FNS-Updater.nro\"");
+            std::filesystem::remove(nroPath, ec);
+            std::filesystem::rename(tmpPath, nroPath, ec);
+            std::string arg = "\"" + nroPath + "\"";
+            envSetNextLoad(nroPath.c_str(), arg.c_str());
             brls::Application::quit();
         }
         else if (this->done) {

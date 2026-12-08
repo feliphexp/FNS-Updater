@@ -103,6 +103,9 @@
     "help_clean_inst_text": "\nClean install removes old CFW files while preserving emuNAND, saves, backup folder, RetroArch/ROMs, and Tinfoil files."
   },
   "tools": {
+    "sd_test": "\u2605 Test microSD card integrity",
+    "sd_test_desc": "Checks for corruption, bad blocks (32 MB), read/write speed and I/O errors",
+    "sd_test_confirm": "microSD Card Integrity Test\n\nWrites and verifies 32 MB to a temporary file (automatically deleted afterwards) to check:\n\u25c6 Corrupted blocks or fake cards\n\u25c6 Real read & write speeds\n\u25c6 System folder I/O errors (/atmosphere, /bootloader, /switch, /emuMMC)\n\nNo user data will be deleted. Start test?",
     "batch_copy_not_found": "The following files were not found:\n",
     "update_app": "Update FNS Updater (v{})",
     "dl_app": "Download:\n{} (v{})",

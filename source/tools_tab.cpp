@@ -12,8 +12,10 @@
 #include "utils.hpp"
 #include "worker_page.hpp"
 #include "download.hpp"
+#include "progress_event.hpp"
 
 #include <chrono>
+#include <memory>
 
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
@@ -25,6 +27,65 @@ namespace {
 
 ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
 {
+    // Ferramenta de diagnostico / teste de corrupcao do cartao microSD
+    brls::ListItem* sdTest = new brls::ListItem(
+        "menus/tools/sd_test"_i18n,
+        "menus/tools/sd_test_desc"_i18n);
+    sdTest->setValue("32 MB");
+    sdTest->setHeight(LISTITEM_HEIGHT + 20);
+    sdTest->getClickEvent()->subscribe([](brls::View* view) {
+        auto resultPtr = std::make_shared<std::string>();
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("menus/tools/sd_test"_i18n);
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "menus/tools/sd_test_confirm"_i18n));
+
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "Testando leitura, escrita e integridade do microSD…",
+            [resultPtr]() {
+                *resultPtr = util::runSdCardHealthTest();
+            }));
+
+        class SdReportPage : public brls::List
+        {
+        private:
+            std::shared_ptr<std::string> report;
+            brls::Label* label = nullptr;
+            bool populated = false;
+
+        public:
+            SdReportPage(std::shared_ptr<std::string> rep) : brls::List(), report(rep)
+            {
+                this->label = new brls::Label(brls::LabelStyle::REGULAR, "", true);
+                this->addView(this->label);
+
+                brls::ListItem* backItem = new brls::ListItem("menus/common/back"_i18n);
+                backItem->setHeight(LISTITEM_HEIGHT);
+                backItem->getClickEvent()->subscribe([](brls::View* view) {
+                    brls::Application::popView();
+                });
+                this->addView(backItem);
+            }
+
+            void willAppear(bool resetState = false) override
+            {
+                brls::List::willAppear(resetState);
+                if (!populated && report) {
+                    this->label->setText(*report);
+                    populated = true;
+                }
+            }
+        };
+
+        stagedFrame->addStage(new SdReportPage(resultPtr));
+
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(sdTest);
+
     brls::ListItem* netSettings = new brls::ListItem("menus/tools/internet_settings"_i18n);
     netSettings->getClickEvent()->subscribe([](brls::View* view) {
         brls::PopupFrame::open("menus/tools/internet_settings"_i18n, new NetPage(), "", "");

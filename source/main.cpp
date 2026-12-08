@@ -50,6 +50,10 @@ void showScreen(const bool& existHiddenFile)
 }
 int main(int argc, char* argv[])
 {
+    if (argc > 0 && argv[0] != nullptr) {
+        util::setCurrentNroPath(argv[0]);
+    }
+
     // Init the app with custom FNS Purple Theme & Style
     brls::LibraryViewsThemeVariantsWrapper* fnsThemes =
         new brls::LibraryViewsThemeVariantsWrapper(new FnsPurpleTheme(), new FnsPurpleTheme());

@@ -73,4 +73,7 @@ MY METHODS
     void createCleanInstallFile();
     void cleanCfwDirectories();
     bool deleteThemeFolders();
+    std::string getCurrentNroPath();
+    void setCurrentNroPath(const std::string& path);
+    std::string runSdCardHealthTest();
 }  // namespace util
