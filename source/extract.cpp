@@ -72,8 +72,10 @@ namespace extract {
                 }
             }
             else if (entry.name == "atmosphere/stratosphere.romfs" || entry.name == "atmosphere/package3") {
-                std::ofstream readonlyFile(entry.name + ".apg");
-                unzipper.extractEntryToStream(entry.name, readonlyFile);
+                // Extrai diretamente no caminho oficial (sem .apg legado do CNX) para evitar 'Incorrect fusee version!'
+                std::error_code ec;
+                std::filesystem::remove(entry.name, ec);
+                unzipper.extractEntry(entry.name);
             }
 
             else if (
