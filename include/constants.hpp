@@ -105,7 +105,7 @@ constexpr const char AMS_EMUNAND_FILE[] = "/emuMMC/emummc.ini";
 
 constexpr const char MOTD_KEY[] = "{}-MOTD";
 
-constexpr const int LISTITEM_HEIGHT = 64;
+constexpr const int LISTITEM_HEIGHT = 58;
 
 constexpr const int MAX_FETCH_LINKS = 15;
 

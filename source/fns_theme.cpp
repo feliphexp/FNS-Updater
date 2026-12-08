@@ -73,40 +73,42 @@ FnsPurpleTheme::FnsPurpleTheme()
 
 FnsStyle::FnsStyle() : brls::HorizonStyle()
 {
-    this->AppletFrame.headerHeightRegular = 92;
-    this->AppletFrame.imageLeftPadding    = 48;
-    this->AppletFrame.imageTopPadding     = 18;
-    this->AppletFrame.imageSize           = 56;
-    this->AppletFrame.titleSize           = 30;
-    this->AppletFrame.titleStart          = 120;
-    this->AppletFrame.footerHeight        = 70;
+    this->AppletFrame.headerHeightRegular = 84;
+    this->AppletFrame.imageLeftPadding    = 44;
+    this->AppletFrame.imageTopPadding     = 14;
+    this->AppletFrame.imageSize           = 54;
+    this->AppletFrame.titleSize           = 28;
+    this->AppletFrame.titleStart          = 114;
+    this->AppletFrame.footerHeight        = 68;
     this->AppletFrame.footerTextSize      = 20;
 
     this->Highlight.strokeWidth  = 4;
     this->Highlight.cornerRadius = 10.0f;
 
-    this->Sidebar.width                = 350;
-    this->Sidebar.marginLeft           = 44;
-    this->Sidebar.marginRight          = 24;
-    this->Sidebar.marginTop            = 28;
-    this->Sidebar.marginBottom         = 28;
-    this->Sidebar.Item.height          = 64;
-    this->Sidebar.Item.textSize        = 21;
+    // 10 abas x 48px + 12px separador + 24px margens = 516px (cabe 100% nos 568px uteis sem encostar no rodape!)
+    this->Sidebar.width                  = 330;
+    this->Sidebar.marginLeft             = 36;
+    this->Sidebar.marginRight            = 20;
+    this->Sidebar.marginTop              = 12;
+    this->Sidebar.marginBottom           = 12;
+    this->Sidebar.Item.height            = 48;
+    this->Sidebar.Item.textSize          = 19;
+    this->Sidebar.Item.padding           = 6;
     this->Sidebar.Item.activeMarkerWidth = 6;
-    this->Sidebar.Separator.height     = 22;
+    this->Sidebar.Separator.height       = 12;
 
-    this->List.marginLeftRight = 48;
-    this->List.marginTopBottom = 28;
-    this->List.spacing         = 14;
-    this->List.Item.height     = 64;
-    this->List.Item.valueSize  = 19;
+    this->List.marginLeftRight = 44;
+    this->List.marginTopBottom = 22;
+    this->List.spacing         = 12;
+    this->List.Item.height     = 58;
+    this->List.Item.valueSize  = 18;
 
     this->Button.cornerRadius = 10.0f;
     this->Dialog.cornerRadius = 14.0f;
 
-    this->Header.height         = 44;
+    this->Header.height         = 40;
     this->Header.rectangleWidth = 6;
-    this->Header.fontSize       = 20;
+    this->Header.fontSize       = 19;
 }
 
 void FnsPurpleBackground::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx)
