@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <json.hpp>
+#include <sstream>
 
 #include "confirm_page.hpp"
 #include "constants.hpp"
@@ -268,6 +270,155 @@ void FnsHomebrewsTab::populateHomebrews()
         this->installHomebrew("Prelude-Nextendo", versionTag, downloadUrl, releaseBody, "Nextendo", "nextendo.nro", false);
     });
     this->addView(nextendoItem);
+
+    // Helper para ler/gravar blank_prodinfo_emummc em /exosphere.ini e garantir dns_mitm
+    auto isSerialVisibleForNextendo = []() -> bool {
+        std::ifstream f("/exosphere.ini");
+        if (!f.is_open()) return true;
+        std::string line;
+        while (std::getline(f, line)) {
+            std::string trimmed = line;
+            trimmed.erase(std::remove_if(trimmed.begin(), trimmed.end(), ::isspace), trimmed.end());
+            if (trimmed == "blank_prodinfo_emummc=1") return false;
+            if (trimmed == "blank_prodinfo_emummc=0") return true;
+        }
+        return true;
+    };
+
+    auto applyNextendoExosphere = [](bool showSerial) {
+        std::error_code ec;
+        const std::string exoPath = "/exosphere.ini";
+        const std::string exoBak  = "/exosphere.ini.fns.bak";
+
+        // Backup unico do exosphere.ini original
+        if (std::filesystem::exists(exoPath, ec) && !std::filesystem::exists(exoBak, ec)) {
+            fs::copyFile(exoPath, exoBak);
+        }
+
+        std::string targetVal = showSerial ? "0" : "1";
+        std::vector<std::string> lines;
+        bool foundKey = false;
+        bool foundSection = false;
+
+        if (std::filesystem::exists(exoPath, ec)) {
+            std::ifstream in(exoPath);
+            std::string line;
+            while (std::getline(in, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                std::string compact = line;
+                compact.erase(std::remove_if(compact.begin(), compact.end(), ::isspace), compact.end());
+                if (compact == "[exosphere]") {
+                    foundSection = true;
+                }
+                if (compact.rfind("blank_prodinfo_emummc=", 0) == 0) {
+                    lines.push_back("blank_prodinfo_emummc=" + targetVal);
+                    foundKey = true;
+                }
+                else {
+                    lines.push_back(line);
+                }
+            }
+        }
+
+        if (!foundSection) {
+            lines.clear();
+            lines.push_back("[exosphere]");
+            lines.push_back("debugmode=1");
+            lines.push_back("debugmode_user=0");
+            lines.push_back("disable_user_exception_handlers=0");
+            lines.push_back("enable_user_pmu_access=0");
+            lines.push_back("blank_prodinfo_sysmmc=0");
+            lines.push_back("blank_prodinfo_emummc=" + targetVal);
+            lines.push_back("allow_writing_to_cal_sysmmc=0");
+            lines.push_back("log_port=0");
+            lines.push_back("log_baud_rate=115200");
+            lines.push_back("log_inverted=0");
+        }
+        else if (!foundKey) {
+            lines.push_back("blank_prodinfo_emummc=" + targetVal);
+        }
+
+        std::ofstream out(exoPath, std::ofstream::out | std::ofstream::trunc);
+        for (const auto& l : lines) {
+            out << l << "\n";
+        }
+        out.close();
+
+        // Garante que dns_mitm esteja habilitado em /atmosphere/config/system_settings.ini quando ativando para Nextendo
+        if (showSerial) {
+            const std::string cfgDir = "/atmosphere/config/";
+            const std::string sysPath = cfgDir + "system_settings.ini";
+            fs::createTree(cfgDir);
+
+            std::vector<std::string> sysLines;
+            bool hasMitm = false;
+            bool hasSection = false;
+            if (std::filesystem::exists(sysPath, ec)) {
+                std::ifstream sin(sysPath);
+                std::string l;
+                while (std::getline(sin, l)) {
+                    if (!l.empty() && l.back() == '\r') l.pop_back();
+                    std::string compact = l;
+                    compact.erase(std::remove_if(compact.begin(), compact.end(), ::isspace), compact.end());
+                    if (compact == "[atmosphere]") hasSection = true;
+                    if (compact.rfind("enable_dns_mitm=", 0) == 0 || compact.rfind(";enable_dns_mitm=", 0) == 0) {
+                        sysLines.push_back("enable_dns_mitm = u8!0x1");
+                        hasMitm = true;
+                    }
+                    else {
+                        sysLines.push_back(l);
+                    }
+                }
+            }
+            if (!hasMitm) {
+                if (!hasSection) sysLines.push_back("[atmosphere]");
+                sysLines.push_back("enable_dns_mitm = u8!0x1");
+            }
+            std::ofstream sout(sysPath, std::ofstream::out | std::ofstream::trunc);
+            for (const auto& l : sysLines) {
+                sout << l << "\n";
+            }
+            sout.close();
+        }
+    };
+
+    bool serialVisible = isSerialVisibleForNextendo();
+    brls::ListItem* nextendoCfgItem = new brls::ListItem(
+        "Configurar Desbloqueio para Nextendo (Nº de Série)",
+        "Altera /exosphere.ini (blank_prodinfo_emummc) e ativa DNS.mitm para o Nextendo funcionar");
+    nextendoCfgItem->setValue(serialVisible ? "Nº Série: Visível" : "Nº Série: Oculto");
+    nextendoCfgItem->setHeight(LISTITEM_HEIGHT + 24);
+    nextendoCfgItem->getClickEvent()->subscribe([nextendoCfgItem, isSerialVisibleForNextendo, applyNextendoExosphere](brls::View* view) {
+        bool currentlyVisible = isSerialVisibleForNextendo();
+        std::string msg = currentlyVisible
+            ? "Status atual: Número de Série VISÍVEL (blank_prodinfo_emummc=0 — pronto para Nextendo).\n\nDeseja ocultar novamente o Número de Série (voltar ao padrão) ou manter visível?"
+            : "Status atual: Número de Série OCULTO (blank_prodinfo_emummc=1).\n\nPara o Nextendo funcionar, é necessário exibir o Número de Série na emuNAND (com DNS.mitm ativo).\nUm backup será salvo em /exosphere.ini.fns.bak.\n\nEscolha a ação desejada:";
+
+        brls::Dialog* dialog = new brls::Dialog(msg);
+        dialog->addButton("Ativar p/ Nextendo (Exibir Nº Série)", [dialog, nextendoCfgItem, applyNextendoExosphere](brls::View* v) {
+            dialog->close();
+            applyNextendoExosphere(true);
+            nextendoCfgItem->setValue("Nº Série: Visível");
+            util::showDialogBoxInfo(
+                "Configuração para Nextendo aplicada!\n\n"
+                "• /exosphere.ini -> blank_prodinfo_emummc=0\n"
+                "• /atmosphere/config/system_settings.ini -> DNS.mitm ativado\n"
+                "• Backup salvo em /exosphere.ini.fns.bak\n\n"
+                "Reinicie o Switch para o Número de Série aparecer e depois abra o Prelude-Nextendo!");
+        });
+        dialog->addButton("Ocultar Nº Série (Padrão)", [dialog, nextendoCfgItem, applyNextendoExosphere](brls::View* v) {
+            dialog->close();
+            applyNextendoExosphere(false);
+            nextendoCfgItem->setValue("Nº Série: Oculto");
+            util::showDialogBoxInfo(
+                "Número de Série ocultado novamente!\n\n"
+                "• /exosphere.ini -> blank_prodinfo_emummc=1\n\n"
+                "Reinicie o Switch para aplicar.");
+        });
+        dialog->setCancelable(true);
+        dialog->open();
+    });
+    this->addView(nextendoCfgItem);
 }
 
 void FnsHomebrewsTab::installHomebrew(
