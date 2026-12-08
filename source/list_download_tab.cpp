@@ -46,13 +46,8 @@ void ListDownloadTab::createList(contentType type, std::string& sVer)
 
     switch (type) {
         case contentType::fw: {
-            firm = util::getValueFromKey(this->nxlinks, "firmwares");
-            if (firm.is_object() && firm.contains("releases") && firm["releases"].is_string()) {
-                url = firm["releases"].get<std::string>();
-            }
-            else {
-                url = "https://api.github.com/repos/THZoria/NX_Firmware/releases";
-            }
+            // Usa diretamente THZoria/NX_Firmware (repositorio ativo com todos os firmwares atuais)
+            url = "https://api.github.com/repos/THZoria/NX_Firmware/releases";
             links = download::getLinksFromGitHubReleases(url, MAX_FETCH_LINKS);
             break;
         }

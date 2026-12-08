@@ -190,37 +190,30 @@ AboutTab::AboutTab()
     size_t installedGames = extract::getInstalledTitlesNs().size();
     bool isAppletMode = util::isApplet();
 
-    // Hero Card roxo no topo
-    this->addView(new FnsHeroCard(fwStr, amsInfo, modelName, sdPill));
+    // Extrai apenas o numero da versao do Atmosphere (ex: "1.11.2") para ficar limpo no card
+    std::string amsShort = amsInfo;
+    size_t parenPos = amsShort.find('(');
+    if (parenPos != std::string::npos) {
+        amsShort = amsShort.substr(0, parenPos);
+        util::trim(amsShort);
+    }
 
-    // Dashboard completa do Switch (8 cards em grade 2x4)
-    this->addView(new brls::Header("Dashboard do Nintendo Switch"));
-
-    std::vector<DashboardMetric> metrics = {
-        {"VERSÃO DO SISTEMA (HOS)", "FW " + fwStr, activeNand, -1.0f},
-        {"TIPO DO DESBLOQUEIO (CFW)", cfwName, isAppletMode ? "Modo Applet (use [R] p/ Full RAM)" : "Modo Full RAM (Title Override)", -1.0f},
-        {"PACOTE DE DESBLOQUEIO", packName, "Detectado automaticamente no SD", -1.0f},
-        {"MODELO DO CONSOLE", modelName, util::isErista() ? "Chip Tegra X1 (RCM)" : "Chip Tegra X1+ (Modchip)", -1.0f},
-        {"CARTÃO DE MEMÓRIA (microSD)", sdMain, sdSub, (totalGB > 0.1) ? usedRatio : -1.0f},
-        {"CONFIGURAÇÃO emuNAND", emuDetails.first, emuDetails.second, -1.0f},
-        {"BATERIA & JOGOS", fmt::format("{} • {} jogos", batteryInfo.first, installedGames), batteryInfo.second, -1.0f},
-        {"REDE WI-FI & CAPTURA", "IP: " + ipStr, "Print e Gravação de Vídeo: Ativos", -1.0f}
+    // Dashboard unificada e compacta (cabe 100% na tela inicial sem cortar!)
+    UnifiedDashboardData dash;
+    dash.sdFreeGB = freeGB;
+    dash.sdTotalGB = totalGB;
+    dash.sdUsedRatio = usedRatio;
+    dash.metrics = {
+        {"SISTEMA (HOS)", "FW " + fwStr, activeNand},
+        {"DESBLOQUEIO", "AMS " + amsShort, isAppletMode ? "Applet Mode" : "Full RAM (Title)"},
+        {"PACOTE ATUAL", packName, "Detectado no SD"},
+        {"MODELO", modelName, util::isErista() ? "Tegra X1 • RCM" : "Tegra X1+ • Modchip"},
+        {"emuNAND", emuDetails.first, emuDetails.second},
+        {"BATERIA", batteryInfo.first, batteryInfo.second},
+        {"REDE WI-FI", ipStr, (ipStr == "Desconectado") ? "Sem conexão" : "Conectado (LAN)"},
+        {"BIBLIOTECA", fmt::format("{} jogos", installedGames), "Instalados no Switch"},
+        {"CAPTURA", "Print & Vídeo", "Botão Capture ativo"}
     };
 
-    this->addView(new FnsDashboardGrid(metrics));
-
-    // Licenca e avisos abaixo
-    brls::Label* copyright = new brls::Label(
-        brls::LabelStyle::DESCRIPTION,
-        fmt::format("menus/about/copyright"_i18n, APP_FULL_NAME, APP_SHORT_NAME, "2026", BRAND_FULL_NAME),
-        true);
-    copyright->setHorizontalAlign(NVG_ALIGN_CENTER);
-    this->addView(copyright);
-
-    this->addView(new brls::Header("menus/about/disclaimers_header"_i18n));
-    brls::Label* links = new brls::Label(
-        brls::LabelStyle::SMALL,
-        fmt::format("menus/about/disclaimers"_i18n, BRAND_ARTICLE, BRAND_FULL_NAME, BRAND_FACEBOOK_GROUP),
-        true);
-    this->addView(links);
+    this->addView(new FnsUnifiedDashboard(dash));
 }

@@ -47,16 +47,24 @@ struct DashboardMetric
     std::string label;
     std::string value;
     std::string subValue;
-    float progress = -1.0f;  // 0.0..1.0 para exibir barra de uso (ex: cartao microSD)
 };
 
-class FnsDashboardGrid : public brls::View
+struct UnifiedDashboardData
+{
+    std::vector<DashboardMetric> metrics;  // 9 cards em grade 3x3
+    double sdFreeGB = 0.0;
+    double sdTotalGB = 0.0;
+    float sdUsedRatio = 0.0f;
+};
+
+class FnsUnifiedDashboard : public brls::View
 {
 private:
-    std::vector<DashboardMetric> metrics;
+    int iconImage = 0;
+    UnifiedDashboardData data;
 
 public:
-    FnsDashboardGrid(const std::vector<DashboardMetric>& metrics);
+    FnsUnifiedDashboard(const UnifiedDashboardData& data);
     void draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx) override;
     void layout(NVGcontext* vg, brls::Style* style, brls::FontStash* stash) override;
 };

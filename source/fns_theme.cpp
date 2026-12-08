@@ -278,102 +278,232 @@ void FnsHeroCard::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned he
     }
 }
 
-FnsDashboardGrid::FnsDashboardGrid(const std::vector<DashboardMetric>& metrics)
-    : metrics(metrics)
+FnsUnifiedDashboard::FnsUnifiedDashboard(const UnifiedDashboardData& data)
+    : data(data)
 {
-    int rows = static_cast<int>((metrics.size() + 1) / 2);
-    this->setHeight(rows * 94 + std::max(0, rows - 1) * 12);
+    this->setHeight(500);
 }
 
-void FnsDashboardGrid::layout(NVGcontext* vg, brls::Style* style, brls::FontStash* stash)
+void FnsUnifiedDashboard::layout(NVGcontext* vg, brls::Style* style, brls::FontStash* stash)
 {
-    int rows = static_cast<int>((this->metrics.size() + 1) / 2);
-    this->height = rows * 94 + std::max(0, rows - 1) * 12;
+    if (this->iconImage == 0 && vg != nullptr) {
+        this->iconImage = nvgCreateImage(vg, "romfs:/gui_icon.png", 0);
+    }
+    this->height = 500;
 }
 
-void FnsDashboardGrid::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx)
+void FnsUnifiedDashboard::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx)
 {
-    const float gap = 14.0f;
-    const float cardH = 94.0f;
-    const float cardW = (static_cast<float>(width) - gap) * 0.5f;
-    const float radius = 12.0f;
+    if (this->iconImage == 0) {
+        this->iconImage = nvgCreateImage(vg, "romfs:/gui_icon.png", 0);
+    }
 
-    nvgFontFaceId(vg, ctx->fontStash->regular);
+    float fx = static_cast<float>(x);
+    float fy = static_cast<float>(y);
+    float fw = static_cast<float>(width);
+    float fh = static_cast<float>(height);
+    float outerR = 18.0f;
 
-    for (size_t i = 0; i < this->metrics.size(); i++) {
-        int col = static_cast<int>(i % 2);
-        int row = static_cast<int>(i / 2);
+    // 1. Container principal unificado com gradiente roxo profundo
+    NVGpaint panelGrad = nvgLinearGradient(
+        vg, fx, fy, fx + fw, fy + fh,
+        nvgRGBA(38, 15, 78, 238),
+        nvgRGBA(18, 8, 38, 245));
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, fx, fy, fw, fh, outerR);
+    nvgFillPaint(vg, panelGrad);
+    nvgFill(vg);
 
-        float cx = static_cast<float>(x) + col * (cardW + gap);
-        float cy = static_cast<float>(y) + row * (cardH + 12.0f);
+    // Borda externa luminosa violeta
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, fx + 1.0f, fy + 1.0f, fw - 2.0f, fh - 2.0f, outerR);
+    nvgStrokeWidth(vg, 2.0f);
+    nvgStrokeColor(vg, nvgRGBA(168, 85, 247, 165));
+    nvgStroke(vg);
 
-        // Fundo do card roxo escuro elevado
-        NVGpaint bg = nvgLinearGradient(
-            vg, cx, cy, cx + cardW, cy + cardH,
-            nvgRGBA(36, 16, 72, 225),
-            nvgRGBA(22, 10, 46, 235));
+    // 2. Cabecalho integrado (Logo IA + FNS Updater + Badge FNS Oficial)
+    float pad = 20.0f;
+    float iconSize = 76.0f;
+    float iconX = fx + pad;
+    float iconY = fy + 16.0f;
+
+    if (this->iconImage != 0) {
+        NVGpaint imgPaint = nvgImagePattern(vg, iconX, iconY, iconSize, iconSize, 0.0f, this->iconImage, 1.0f);
         nvgBeginPath(vg);
-        nvgRoundedRect(vg, cx, cy, cardW, cardH, radius);
-        nvgFillPaint(vg, bg);
+        nvgRoundedRect(vg, iconX, iconY, iconSize, iconSize, 16.0f);
+        nvgFillPaint(vg, imgPaint);
         nvgFill(vg);
 
-        // Borda ametista sutil
         nvgBeginPath(vg);
-        nvgRoundedRect(vg, cx + 0.5f, cy + 0.5f, cardW - 1.0f, cardH - 1.0f, radius);
-        nvgStrokeWidth(vg, 1.5f);
-        nvgStrokeColor(vg, nvgRGBA(168, 85, 247, 115));
+        nvgRoundedRect(vg, iconX, iconY, iconSize, iconSize, 16.0f);
+        nvgStrokeWidth(vg, 2.0f);
+        nvgStrokeColor(vg, nvgRGBA(216, 180, 254, 210));
+        nvgStroke(vg);
+    }
+
+    float titleX = iconX + iconSize + 18.0f;
+    nvgFontFaceId(vg, ctx->fontStash->regular);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+
+    nvgFontSize(vg, 30.0f);
+    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgText(vg, titleX, fy + 16.0f, APP_FULL_NAME, nullptr);
+
+    // Badge "CRIADOR: FNS OFICIAL" + versao no canto superior direito
+    std::string creatorBadge = "CRIADOR: FNS OFICIAL";
+    nvgFontSize(vg, 13.0f);
+    float bBounds[4];
+    nvgTextBounds(vg, 0, 0, creatorBadge.c_str(), nullptr, bBounds);
+    float badgeW = (bBounds[2] - bBounds[0]) + 22.0f;
+    float badgeH = 26.0f;
+    float badgeX = fx + fw - pad - badgeW;
+    float badgeY = fy + 18.0f;
+
+    NVGpaint badgeGrad = nvgLinearGradient(
+        vg, badgeX, badgeY, badgeX + badgeW, badgeY,
+        nvgRGB(124, 58, 237),
+        nvgRGB(192, 38, 211));
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, badgeX, badgeY, badgeW, badgeH, 13.0f);
+    nvgFillPaint(vg, badgeGrad);
+    nvgFill(vg);
+
+    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgText(vg, badgeX + badgeW * 0.5f, badgeY + badgeH * 0.5f, creatorBadge.c_str(), nullptr);
+
+    // Pill de versao logo abaixo do badge do criador
+    std::string verText = std::string("v") + APP_VERSION + " • github.com/feliphexp";
+    nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+    nvgFontSize(vg, 13.0f);
+    nvgFillColor(vg, nvgRGB(216, 180, 254));
+    nvgText(vg, fx + fw - pad, fy + 50.0f, verText.c_str(), nullptr);
+
+    // Subtitulo abaixo do titulo
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFontSize(vg, 15.0f);
+    nvgFillColor(vg, nvgRGB(216, 180, 254));
+    nvgText(vg, titleX, fy + 52.0f, "Desenvolvido por FNS Oficial", nullptr);
+
+    nvgFontSize(vg, 13.0f);
+    nvgFillColor(vg, nvgRGB(175, 154, 218));
+    nvgText(vg, titleX, fy + 74.0f, "Kefir • Oh! Qué Bacán • Homebrews FNS • Trapaças • Saves • Diagnóstico SD", nullptr);
+
+    // Linha divisoria luminosa em gradiente
+    float divY = fy + 106.0f;
+    NVGpaint divGrad = nvgLinearGradient(
+        vg, fx + pad, divY, fx + fw - pad, divY,
+        nvgRGBA(147, 51, 234, 40),
+        nvgRGBA(232, 121, 249, 180));
+    nvgBeginPath(vg);
+    nvgRect(vg, fx + pad, divY, fw - pad * 2.0f, 1.5f);
+    nvgFillPaint(vg, divGrad);
+    nvgFill(vg);
+
+    // 3. Grade compacta 3x3 (9 cards de dados completos do Switch)
+    const int cols = 3;
+    const float gapX = 10.0f;
+    const float gapY = 10.0f;
+    const float gridTop = divY + 14.0f;
+    const float cardW = (fw - pad * 2.0f - gapX * (cols - 1)) / static_cast<float>(cols);
+    const float cardH = 76.0f;
+
+    for (size_t i = 0; i < this->data.metrics.size() && i < 9; i++) {
+        int col = static_cast<int>(i % cols);
+        int row = static_cast<int>(i / cols);
+
+        float cx = fx + pad + col * (cardW + gapX);
+        float cy = gridTop + row * (cardH + gapY);
+
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, cx, cy, cardW, cardH, 10.0f);
+        nvgFillColor(vg, nvgRGBA(24, 11, 50, 215));
+        nvgFill(vg);
+
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, cx + 0.5f, cy + 0.5f, cardW - 1.0f, cardH - 1.0f, 10.0f);
+        nvgStrokeWidth(vg, 1.0f);
+        nvgStrokeColor(vg, nvgRGBA(168, 85, 247, 95));
         nvgStroke(vg);
 
-        // Barrinha de acento violeta neon a esquerda do card
+        // Acento vertical roxo neon a esquerda
         nvgBeginPath(vg);
-        nvgRoundedRect(vg, cx + 10.0f, cy + 14.0f, 4.0f, cardH - 28.0f, 2.0f);
+        nvgRoundedRect(vg, cx + 8.0f, cy + 12.0f, 3.5f, cardH - 24.0f, 2.0f);
         nvgFillColor(vg, nvgRGB(192, 132, 252));
         nvgFill(vg);
 
-        float tx = cx + 24.0f;
-        const auto& m = this->metrics[i];
+        float tx = cx + 19.0f;
+        const auto& m = this->data.metrics[i];
 
-        // Titulo do card (lavanda)
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-        nvgFontSize(vg, 14.0f);
+        nvgFontSize(vg, 12.0f);
         nvgFillColor(vg, nvgRGB(196, 181, 253));
-        nvgText(vg, tx, cy + 12.0f, m.label.c_str(), nullptr);
+        nvgText(vg, tx, cy + 9.0f, m.label.c_str(), nullptr);
 
-        // Valor principal (branco nitido)
-        nvgFontSize(vg, 21.0f);
+        nvgFontSize(vg, 18.0f);
         nvgFillColor(vg, nvgRGB(255, 255, 255));
-        nvgText(vg, tx, cy + 32.0f, m.value.c_str(), nullptr);
+        nvgText(vg, tx, cy + 27.0f, m.value.c_str(), nullptr);
 
-        // Subvalor ou barra de progresso (para cartao microSD)
-        if (m.progress >= 0.0f) {
-            float barX = tx;
-            float barY = cy + 62.0f;
-            float barW = cardW - 38.0f;
-            float barH = 8.0f;
-            float clamped = std::max(0.0f, std::min(1.0f, m.progress));
-
-            nvgBeginPath(vg);
-            nvgRoundedRect(vg, barX, barY, barW, barH, 4.0f);
-            nvgFillColor(vg, nvgRGBA(91, 51, 158, 120));
-            nvgFill(vg);
-
-            NVGpaint barGrad = nvgLinearGradient(
-                vg, barX, barY, barX + barW * clamped, barY,
-                nvgRGB(147, 51, 234),
-                nvgRGB(232, 121, 249));
-            nvgBeginPath(vg);
-            nvgRoundedRect(vg, barX, barY, std::max(8.0f, barW * clamped), barH, 4.0f);
-            nvgFillPaint(vg, barGrad);
-            nvgFill(vg);
-
-            nvgFontSize(vg, 13.0f);
-            nvgFillColor(vg, nvgRGB(185, 164, 228));
-            nvgText(vg, tx, cy + 74.0f, m.subValue.c_str(), nullptr);
-        }
-        else if (!m.subValue.empty()) {
-            nvgFontSize(vg, 14.0f);
-            nvgFillColor(vg, nvgRGB(185, 164, 228));
-            nvgText(vg, tx, cy + 64.0f, m.subValue.c_str(), nullptr);
-        }
+        nvgFontSize(vg, 12.0f);
+        nvgFillColor(vg, nvgRGB(172, 152, 214));
+        nvgText(vg, tx, cy + 52.0f, m.subValue.c_str(), nullptr);
     }
+
+    // 4. Barra unificada do Cartao de Memoria (microSD) na base do painel
+    float sdY = gridTop + 3 * (cardH + gapY) + 4.0f;
+    float sdH = 74.0f;
+    float sdW = fw - pad * 2.0f;
+
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, fx + pad, sdY, sdW, sdH, 12.0f);
+    nvgFillColor(vg, nvgRGBA(24, 11, 50, 225));
+    nvgFill(vg);
+
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, fx + pad + 0.5f, sdY + 0.5f, sdW - 1.0f, sdH - 1.0f, 12.0f);
+    nvgStrokeWidth(vg, 1.0f);
+    nvgStrokeColor(vg, nvgRGBA(168, 85, 247, 115));
+    nvgStroke(vg);
+
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFontSize(vg, 13.0f);
+    nvgFillColor(vg, nvgRGB(196, 181, 253));
+    nvgText(vg, fx + pad + 16.0f, sdY + 11.0f, "CARTÃO DE MEMÓRIA (microSD)", nullptr);
+
+    std::string sdRight = (this->data.sdTotalGB > 0.1)
+        ? fmt::format("{:.2f} GB livres  /  {:.1f} GB total  ({:.0f}% em uso)", this->data.sdFreeGB, this->data.sdTotalGB, this->data.sdUsedRatio * 100.0f)
+        : fmt::format("{:.2f} GB livres", this->data.sdFreeGB);
+    nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+    nvgFontSize(vg, 14.0f);
+    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgText(vg, fx + pad + sdW - 16.0f, sdY + 10.0f, sdRight.c_str(), nullptr);
+
+    // Barra de progresso larga com gradiente roxo -> magenta
+    float barX = fx + pad + 16.0f;
+    float barY = sdY + 34.0f;
+    float barW = sdW - 32.0f;
+    float barH = 12.0f;
+    float clamped = std::max(0.0f, std::min(1.0f, this->data.sdUsedRatio));
+
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, barX, barY, barW, barH, 6.0f);
+    nvgFillColor(vg, nvgRGBA(88, 48, 152, 120));
+    nvgFill(vg);
+
+    if (this->data.sdTotalGB > 0.1) {
+        NVGpaint barGrad = nvgLinearGradient(
+            vg, barX, barY, barX + barW * clamped, barY,
+            nvgRGB(147, 51, 234),
+            nvgRGB(232, 121, 249));
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, barX, barY, std::max(12.0f, barW * clamped), barH, 6.0f);
+        nvgFillPaint(vg, barGrad);
+        nvgFill(vg);
+    }
+
+    // Rodape discreto interno
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFontSize(vg, 11.5f);
+    nvgFillColor(vg, nvgRGB(158, 138, 200));
+    nvgText(vg, barX, sdY + 53.0f, "FNS Updater • Licença GPL-3.0 • Criado por FNS Oficial © 2026 • Pressione [X] para Ajuda", nullptr);
 }
