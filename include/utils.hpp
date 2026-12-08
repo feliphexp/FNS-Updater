@@ -71,5 +71,6 @@ MY METHODS
     void removeFileWildCardFromDirectory(const std::string& directory, const std::string& fileWildCard);
     bool getGithubJSONBody(std::string url, std::string& packBody);
     void createCleanInstallFile();
+    void cleanCfwDirectories();
     bool deleteThemeFolders();
 }  // namespace util

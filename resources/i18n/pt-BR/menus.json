@@ -93,8 +93,8 @@
     "not_an_archive": "O arquivo baixado não é um arquivo ZIP válido. Verifique sua conexão ou tente novamente mais tarde.",
     "overwrite_inis": "Deseja sobrescrever os arquivos de configuração .ini existentes?",
     "delete_sysmodules_flags": "Deseja desativar os sysmodules (boot2.flag) para evitar erros após atualizar o Atmosphère?",
-    "clean_install": "Deseja executar uma INSTALAÇÃO LIMPA?\n\n\uE150 Opcional: em caso de dúvida, escolha 'Não'.\n\n\uE150 Preserva emuNAND, jogos, saves, pasta backup, RetroArch/ROMs e arquivos do Tinfoil, mas remove traduções/mods antigos.",
-    "clean_install_confirm": "Você escolheu executar uma INSTALAÇÃO LIMPA!\n\n\uE150 Preserva emuNAND, jogos, saves, pasta backup, RetroArch/ROMs e Tinfoil.\n\nTem certeza que deseja continuar?"
+    "clean_install": "Deseja executar uma INSTALAÇÃO LIMPA?\n\n\uE150 Recomendado ao trocar de pacote (ex: CNX → Kefir ou Oh! Qué Bacán)!\n\n\uE150 Remove apenas /atmosphere, /bootloader e /switch/.overlays antigos antes de instalar o pacote novo.\n\u2605 PRESERVA 100%: emuNAND, jogos, saves, pasta backup, Homebrews FNS, RetroArch e Tinfoil.",
+    "clean_install_confirm": "Confirmar INSTALAÇÃO LIMPA?\n\n\uE150 Serão limpos apenas /atmosphere, /bootloader e /switch/.overlays antigos.\n\u2605 Seus jogos, emuNAND, saves, backup e Homebrews FNS serão preservados.\n\nTem certeza que deseja continuar?"
   },
   "ams_update": {
     "pack_label": "{} ({} {}) permite atualizar seu Atmosphère escolhendo entre os pacotes Kefir e Oh! Qué Bacán diretamente do GitHub.",

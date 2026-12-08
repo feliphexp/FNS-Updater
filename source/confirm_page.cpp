@@ -25,16 +25,21 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
         }
         else if (this->reboot) {
             if (this->erista) {
-                util::rebootToPayload(RCM_PAYLOAD_PATH);
-            }
-            else {
                 if (std::filesystem::exists(UPDATE_BIN_PATH)) {
-                    fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH_TEMP);
+                    util::rebootToPayload(UPDATE_BIN_PATH);
+                }
+                else if (std::filesystem::exists(REBOOT_PAYLOAD_PATH)) {
+                    util::rebootToPayload(REBOOT_PAYLOAD_PATH);
+                }
+                else if (std::filesystem::exists(MARIKO_PAYLOAD_PATH)) {
+                    util::rebootToPayload(MARIKO_PAYLOAD_PATH);
                 }
                 else {
-                    fs::copyFile(REBOOT_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH_TEMP);
+                    util::shutDown(true);
                 }
-                fs::copyFile(RCM_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH);
+            }
+            else {
+                // Em Mariko/OLED/Lite, /payload.bin ja foi atualizado com o novo Hekate na extracao
                 util::shutDown(true);
             }
         }

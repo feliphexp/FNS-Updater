@@ -203,33 +203,37 @@ namespace util {
                 std::filesystem::remove(CLEAN_INSTALL_FLAG);
 
                 int overwriteInis = 1;
-                //int overwriteInis = showDialogBoxBlocking("menus/utils/overwrite_inis"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n);
-
-                int deleteContents = 1;
-                //int deleteContents = showDialogBoxBlocking("menus/utils/delete_sysmodules_flags"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n);
-
                 int fullClean = showDialogBoxBlocking("menus/utils/clean_install"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n);
 
                 if (fullClean == 1)
                 {
                     if (showDialogBoxBlocking("menus/utils/clean_install_confirm"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n) == 1)
-                        createCleanInstallFile();
+                    {
+                        cleanCfwDirectories();
+                    }
                     else
+                    {
                         fullClean = 0;
+                    }
                 }
 
-                if ((deleteContents == 1) && (fullClean == 0))
+                if (fullClean == 0)
                 {
                     removeSysmodulesFlags(AMS_CONTENTS);
                     removeFileWildCardFromDirectory(ROOT_PATH, "hekate_ctcaer_");
-					
-					extract::extract(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), ROOT_PATH, overwriteInis);
                 }
-				else
-					extract::extract(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), CFW_ROOT_PATH, overwriteInis);
 
-                //removing custom firmware temporary zip file.
-                std::filesystem::remove(fmt::format(AMS_ZIP_PATH, BASE_FOLDER_NAME));
+                // Extrai o novo pacote (Kefir ou Oh! Que Bacan) diretamente na raiz do microSD
+                extract::extract(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), ROOT_PATH, overwriteInis);
+
+                // Em consoles Mariko/OLED/Lite, garante que /payload.bin esteja atualizado com o novo Hekate
+                if (!isErista() && std::filesystem::exists(UPDATE_BIN_PATH)) {
+                    fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH);
+                }
+
+                // Remove o arquivo zip temporario
+                std::error_code ec;
+                std::filesystem::remove(fmt::format(AMS_ZIP_PATH, BASE_FOLDER_NAME), ec);
                 break;
             }
             case contentType::translations:
@@ -321,9 +325,11 @@ namespace util {
 
     void removeSysmodulesFlags(const std::string& directory)
     {
-        for (const auto& e : std::filesystem::recursive_directory_iterator(directory)) {
+        std::error_code ec;
+        if (!std::filesystem::exists(directory, ec)) return;
+        for (const auto& e : std::filesystem::recursive_directory_iterator(directory, std::filesystem::directory_options::skip_permission_denied, ec)) {
             if (e.path().string().find("boot2.flag") != std::string::npos) {
-                std::filesystem::remove(e.path());
+                std::filesystem::remove(e.path(), ec);
             }
         }
     }
@@ -700,6 +706,30 @@ MY METHODS
         if (file.is_open())
             file << BASE_FOLDER_NAME << "-updater";
         file.close();
+    }
+
+    void cleanCfwDirectories()
+    {
+        // Limpeza segura para migracao entre pacotes (ex: CNX -> Kefir / OQB)
+        // Preserva: /emuMMC, /Nintendo, /backup, /JKSV, /switch/* (exceto .overlays), /retroarch, /config
+        std::error_code ec;
+        const std::vector<std::string> dirsToClean = {
+            "/atmosphere",
+            "/bootloader",
+            "/sept",
+            "/switch/.overlays"
+        };
+
+        for (const auto& dir : dirsToClean) {
+            if (std::filesystem::exists(dir, ec)) {
+                std::filesystem::remove_all(dir, ec);
+            }
+        }
+
+        // Remove payloads antigos soltos na raiz (preserva /payload.bin)
+        removeFileWildCardFromDirectory(ROOT_PATH, "hekate_ctcaer_");
+        std::filesystem::remove("/fusee.bin", ec);
+        std::filesystem::remove("/hbmenu.nro", ec);
     }
 
     bool deleteThemeFolders()
