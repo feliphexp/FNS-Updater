@@ -9,6 +9,7 @@
 #include "download.hpp"
 #include "extract.hpp"
 #include "fs.hpp"
+#include "progress_event.hpp"
 #include "utils.hpp"
 #include "worker_page.hpp"
 
@@ -17,7 +18,6 @@ using namespace i18n::literals;
 
 UpdateTab::UpdateTab(std::string& version, std::string& changelog) : brls::List()
 {
-//    this->description = new brls::Label(brls::LabelStyle::DESCRIPTION, fmt::format("menus/common/update_label"_i18n, APP_SHORT_NAME, version, changelog), true);
     this->description = new brls::Label(brls::LabelStyle::DESCRIPTION, fmt::format("menus/common/update_label"_i18n, version, changelog), true);
     this->description->setHorizontalAlign(NVG_ALIGN_LEFT);
     this->addView(description);
@@ -27,7 +27,7 @@ UpdateTab::UpdateTab(std::string& version, std::string& changelog) : brls::List(
 
 void UpdateTab::CreateDownloadItems()
 {
-	this->image = (new brls::Image("romfs:/updating.png"));
+    this->image = (new brls::Image("romfs:/updating.png"));
 
     std::string operation("menus/common/updating"_i18n);
 
@@ -42,12 +42,36 @@ void UpdateTab::CreateDownloadItems()
 
 void UpdateTab::CreateStagedFrames(const std::string& operation)
 {
+    // Busca dinamicamente o asset .nro na ultima release (evita 404 e crash do app-forwarder)
+    nlohmann::ordered_json release;
+    download::getRequest(fmt::format(APP_INFO, GITHUB_USER), release, {"accept: application/vnd.github.v3+json"});
+
+    std::string nroUrl = "";
+    if (!release.empty() && release.contains("assets") && release["assets"].is_array()) {
+        for (const auto& asset : release["assets"]) {
+            if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
+            std::string name = util::lowerCase(asset["name"].get<std::string>());
+            if (name.size() >= 4 && name.substr(name.size() - 4) == ".nro") {
+                nroUrl = asset["browser_download_url"].get<std::string>();
+                break;
+            }
+        }
+    }
+
+    if (nroUrl.empty()) {
+        util::showDialogBoxInfo("Nenhum arquivo .nro encontrado na última release do GitHub.");
+        return;
+    }
+
     brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
     stagedFrame->setTitle(operation);
 
-    stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, []() { util::downloadArchive(fmt::format(APP_URL, GITHUB_USER), contentType::app); }, true));
-    stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/extracting"_i18n, []() { util::extractArchive(contentType::app); }, true));
-    stagedFrame->addStage(new ConfirmPage(stagedFrame, "menus/common/app_update_done"_i18n, false, false, false, true));
+    stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, [nroUrl]() {
+        fs::createTree("/switch/FNS-Updater/");
+        long status = download::downloadFile(nroUrl, "/switch/FNS-Updater/FNS-Updater.nro", OFF);
+        ProgressEvent::instance().setStatusCode(status);
+    }));
+    stagedFrame->addStage(new ConfirmPage(stagedFrame, "FNS Updater atualizado com sucesso!\nFeche e abra o homebrew novamente para usar a nova versão.", true));
     brls::Application::pushView(stagedFrame);
 }
 
