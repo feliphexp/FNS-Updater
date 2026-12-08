@@ -1,18 +1,30 @@
 #pragma once
 /*
-CHANGE ONLY THESE CONSTANTS
+FNS UPDATER - CONFIGURACAO PRINCIPAL
+Criador: FNS Oficial (github.com/feliphexp)
+Baseado em CNX-Updater (CostelaCNX) & aio-switch-updater (HamletDuFromage)
 */
-constexpr const char BRAND_ARTICLE[] = "";
-constexpr const char BRAND_FULL_NAME[] = "";
-constexpr const char BRAND_FACEBOOK_GROUP[] = "";
-constexpr const char APP_FULL_NAME[] = "";
-constexpr const char APP_SHORT_NAME[] = "";
-constexpr const char BASE_FOLDER_NAME[] = "";
-constexpr const char GITHUB_USER[] = "";
-constexpr const bool SHOW_GNX = true;
+constexpr const char BRAND_ARTICLE[] = "o";
+constexpr const char BRAND_FULL_NAME[] = "FNS Oficial";
+constexpr const char BRAND_FACEBOOK_GROUP[] = "github.com/feliphexp";
+constexpr const char APP_FULL_NAME[] = "FNS Updater";
+constexpr const char APP_SHORT_NAME[] = "FNS Updater";
+constexpr const char BASE_FOLDER_NAME[] = "fns";
+constexpr const char GITHUB_USER[] = "feliphexp";
+constexpr const bool SHOW_GNX = false;
 
 /*
-DO NOT CHANGE ONLY THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING
+FONTES DE PACOTES CFW (KEFIR & OH! QUE BACAN) E HOMEBREWS FNS
+*/
+constexpr const char KEFIR_RELEASES_URL[] = "https://api.github.com/repos/rashevskyv/kefir/releases?per_page=5";
+constexpr const char OQB_RELEASES_URL[] = "https://api.github.com/repos/ohquebacan/OQB-HATS-PACK/releases?per_page=8";
+constexpr const char FNS_REPO_LATEST_URL[] = "https://api.github.com/repos/feliphexp/{}/releases/latest";
+constexpr const char FNS_USER_REPOS_URL[] = "https://api.github.com/users/feliphexp/repos?per_page=100";
+constexpr const char SWITCH_DIR_PATH[] = "/switch/";
+constexpr const char HOMEBREW_ZIP_PATH[] = "/config/{}-updater/homebrew.zip";
+
+/*
+DO NOT CHANGE THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING
 */
 
 constexpr const bool DEBUG = false;
@@ -26,8 +38,8 @@ constexpr const char RCM_PAYLOAD_PATH[] = "romfs:/app_rcm.bin";
 constexpr const char MARIKO_PAYLOAD_PATH[] = "/payload.bin";
 constexpr const char MARIKO_PAYLOAD_PATH_TEMP[] = "/payload.bin.apg";
 
-constexpr const char APP_URL[] = "https://github.com/{}/{}-updater/releases/latest/download/{}-updater.zip";
-constexpr const char APP_INFO[] = "https://api.github.com/repos/{}/{}-updater/releases/latest";
+constexpr const char APP_URL[] = "https://github.com/{}/FNS-Updater/releases/latest/download/FNS-Updater.zip";
+constexpr const char APP_INFO[] = "https://api.github.com/repos/{}/FNS-Updater/releases/latest";
 constexpr const char APP_FILENAME[] = "/config/{}-updater/app.zip";
 
 constexpr const char NXLINKS_URL[] = "https://raw.githubusercontent.com/gamemoddesignbr/nx-links/master/nx-links-v204.json";
@@ -82,7 +94,7 @@ constexpr const char AMS_EMUNAND_FILE[] = "/emuMMC/emummc.ini";
 
 constexpr const char MOTD_KEY[] = "{}-MOTD";
 
-constexpr const int LISTITEM_HEIGHT = 50;
+constexpr const int LISTITEM_HEIGHT = 64;
 
 constexpr const int MAX_FETCH_LINKS = 15;
 
@@ -94,11 +106,12 @@ enum class contentType
     app,
     ams_cfw,
     translations,
-    modifications
+    modifications,
+    homebrew
 };
 
-constexpr std::string_view contentTypeNames[5]{"firmwares", "app", "cfws", "translations", "modifications"};
-constexpr std::string_view contentTypeFullNames[5]{"o firmware", "o homebrew", "o CFW", "a tradução", "a modificação"};
+constexpr std::string_view contentTypeNames[6]{"firmwares", "app", "cfws", "translations", "modifications", "homebrew"};
+constexpr std::string_view contentTypeFullNames[6]{"o firmware", "o homebrew", "o pacote CFW", "a tradução", "a modificação", "o homebrew FNS"};
 
 enum class DialogType
 {

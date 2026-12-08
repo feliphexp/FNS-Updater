@@ -63,6 +63,9 @@ namespace util {
             case contentType::modifications:
                 status_code = download::downloadFile(url, fmt::format(MODIFICATIONS_ZIP_PATH, BASE_FOLDER_NAME), OFF);
                 break;
+            case contentType::homebrew:
+                status_code = download::downloadFile(url, fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME), OFF);
+                break;
             default:
                 break;
         }
@@ -157,6 +160,9 @@ namespace util {
             case contentType::ams_cfw:
                 filename = fmt::format(AMS_FILENAME, BASE_FOLDER_NAME);
                 break;
+            case contentType::homebrew:
+                filename = fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME);
+                break;
             default:
                 return;
         }
@@ -232,6 +238,10 @@ namespace util {
             case contentType::modifications:
                 extract::extract(fmt::format(MODIFICATIONS_ZIP_PATH, BASE_FOLDER_NAME), AMS_CONTENTS);
                 break;
+            case contentType::homebrew:
+                extract::extract(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME), ROOT_PATH, 1);
+                std::filesystem::remove(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME));
+                break;
 
             default:
                 break;
@@ -271,7 +281,7 @@ namespace util {
     std::string getLatestTag()
     {
         nlohmann::ordered_json tag;
-        download::getRequest(fmt::format(APP_INFO, GITHUB_USER, BASE_FOLDER_NAME), tag, {"accept: application/vnd.github.v3+json"});
+        download::getRequest(fmt::format(APP_INFO, GITHUB_USER), tag, {"accept: application/vnd.github.v3+json"});
         if (tag.find("tag_name") != tag.end())
             return tag["tag_name"];
         else
@@ -571,6 +581,7 @@ MY METHODS
         std::filesystem::remove(fmt::format(FW_ZIP_PATH, BASE_FOLDER_NAME));
         std::filesystem::remove(fmt::format(TRANSLATIONS_ZIP_PATH, BASE_FOLDER_NAME));
         std::filesystem::remove(fmt::format(MODIFICATIONS_ZIP_PATH, BASE_FOLDER_NAME));
+        std::filesystem::remove(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME));
         std::filesystem::remove(fmt::format(LOG_FILE, BASE_FOLDER_NAME));
         std::filesystem::remove(fmt::format(FORWARDER_CONF, BASE_FOLDER_NAME));
         std::filesystem::remove(CLEAN_INSTALL_FLAG);

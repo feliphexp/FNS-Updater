@@ -20,10 +20,10 @@ SOURCES		:=	source lib/zipper/source
 RESOURCES	:=	resources
 DATA		:=	data
 INCLUDES	:=	include lib/zipper/include /lib/borealis/library/include/borealis/extern/nlohmann
-APP_TITLE	:=	CNX Pack Updater
-APP_AUTHOR	:=	coldmvm
-APP_VERSION :=  3.1.5
-TARGET		:=	$(notdir $(CURDIR))
+APP_TITLE	:=	FNS Updater
+APP_AUTHOR	:=	FNS Oficial
+APP_VERSION :=  1.0.0
+TARGET		:=	FNS-Updater
 
 ROMFS				:=	resources
 BOREALIS_PATH		:=	lib/borealis
@@ -41,7 +41,7 @@ BOREALIS_RESOURCES	:=	romfs:/
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections -Wno-incompatible-pointer-types \
 			$(ARCH) $(DEFINES)
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__ \
@@ -50,7 +50,7 @@ CFLAGS	+=	$(INCLUDE) -D__SWITCH__ \
 			-DAPP_TITLE="\"$(APP_TITLE)\"" -DAPP_TITLE_LOWER="\"$(TARGET)\""
 
 
-CXXFLAGS	:= $(CFLAGS) -std=gnu++20 -fexceptions -Wno-reorder
+CXXFLAGS	:= $(CFLAGS) -std=gnu++20 -fexceptions -Wno-reorder -include cstdint
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
@@ -164,9 +164,13 @@ $(ROMFS):
 	@cp -ruf $(CURDIR)/$(ROMFS)/i18n/zh-CN/. $(CURDIR)/$(ROMFS)/i18n/zh-Hans/
 	@cp -ruf $(CURDIR)/$(ROMFS)/i18n/zh-TW/. $(CURDIR)/$(ROMFS)/i18n/zh-Hant/
 	@rm -rf $(CURDIR)/$(ROMFS)/i18n/*/installer.json $(CURDIR)/$(ROMFS)/i18n/*/main.json $(CURDIR)/$(ROMFS)/i18n/*/popup.json $(CURDIR)/$(ROMFS)/i18n/*/custom_layout.json
-	@$(MAKE) -C $(CURDIR)/app-rcm -f $(CURDIR)/app-rcm/Makefile
-	@cp $(CURDIR)/app-rcm/output/app_rcm.bin $(CURDIR)/$(ROMFS)/app_rcm.bin
-# @$(MAKE) -C $(CURDIR)/app-forwarder -f $(CURDIR)/app-forwarder/Makefile
+	@if [ -f "$(DEVKITARM)/base_rules" ]; then \
+		$(MAKE) -C $(CURDIR)/app-rcm -f $(CURDIR)/app-rcm/Makefile && \
+		cp $(CURDIR)/app-rcm/output/app_rcm.bin $(CURDIR)/$(ROMFS)/app_rcm.bin; \
+	else \
+		echo "Skipping app-rcm build (devkitARM not installed); using existing romfs app_rcm.bin if present."; \
+	fi
+	@$(MAKE) -C $(CURDIR)/app-forwarder -f $(CURDIR)/app-forwarder/Makefile
 	@cp $(CURDIR)/app-forwarder/app-forwarder.nro $(CURDIR)/$(ROMFS)/app-forwarder.nro
 
 $(BUILD): $(ROMFS)

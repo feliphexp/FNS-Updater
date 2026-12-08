@@ -11,6 +11,7 @@
 #include "list_download_tab.hpp"
 #include "list_extra_tab.hpp"
 #include "credits_tab.hpp"
+#include "fns_homebrews_tab.hpp"
 #include "tools_tab.hpp"
 #include "utils.hpp"
 
@@ -78,6 +79,7 @@ MainFrame::MainFrame() : TabFrame()
     if (!newversion) {
         this->addTab("menus/main/about"_i18n, new AboutTab());
         this->addTab("menus/main/update_ams"_i18n, new AmsTab(nxlinks, erista));
+        this->addTab("menus/main/fns_homebrews"_i18n, new FnsHomebrewsTab());
         this->addTab("menus/main/download_firmware"_i18n, new ListDownloadTab(contentType::fw, nxlinks));
         this->addTab("menus/main/download_translations"_i18n, new ListExtraTab(contentType::translations, nxlinks));
         this->addTab("menus/main/download_mods"_i18n, new ListExtraTab(contentType::modifications, nxlinks));
@@ -90,7 +92,7 @@ MainFrame::MainFrame() : TabFrame()
     else
     {
         std::string changelog;
-        util::getGithubJSONBody(fmt::format(APP_INFO, GITHUB_USER, BASE_FOLDER_NAME), changelog);
+        util::getGithubJSONBody(fmt::format(APP_INFO, GITHUB_USER), changelog);
         changelog.erase( std::remove(changelog.begin(), changelog.end(), '\r'), changelog.end() );
             
         this->addTab("menus/main/new_update"_i18n, new UpdateTab(tag, changelog));

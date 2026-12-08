@@ -11,6 +11,7 @@
 #include "warning_page.hpp"
 #include "beta_page.hpp"
 #include "MOTD_page.hpp"
+#include "fns_theme.hpp"
 #include "utils.hpp"
 
 namespace i18n = brls::i18n;
@@ -49,11 +50,15 @@ void showScreen(const bool& existHiddenFile)
 }
 int main(int argc, char* argv[])
 {
-    // Init the app
-    if (!brls::Application::init(APP_TITLE)) {
+    // Init the app with custom FNS Purple Theme & Style
+    brls::LibraryViewsThemeVariantsWrapper* fnsThemes =
+        new brls::LibraryViewsThemeVariantsWrapper(new FnsPurpleTheme(), new FnsPurpleTheme());
+    if (!brls::Application::init(APP_TITLE, new FnsStyle(), fnsThemes)) {
         brls::Logger::error("Unable to init Borealis application");
         return EXIT_FAILURE;
     }
+
+    brls::Application::setBackground(new FnsPurpleBackground());
 
     nlohmann::json languageFile = fs::parseJsonFile(fmt::format(LANGUAGE_JSON, BASE_FOLDER_NAME));
     if (languageFile.find("language") != languageFile.end())
