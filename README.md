@@ -1,72 +1,93 @@
-<h1 align="center">CNX Updater</h1>
-
 <div align="center">
-<img src="./Images/bootlogo.png" alight-itens="center">
+  <img src="resources/gui_icon.png" alt="FNS Updater Logo" width="160" style="border-radius: 24px;" />
+
+  # FNS Updater
+
+  **Atualizador All-in-One para Nintendo Switch com visual Roxo (`Midnight Violet`), criado por FNS Oficial.**
+
+  ![Nintendo Switch](https://img.shields.io/badge/Nintendo%20Switch-Homebrew-7C3AED?style=for-the-badge&logo=nintendoswitch&logoColor=white)
+  ![License](https://img.shields.io/badge/License-GPL--3.0-9333EA?style=for-the-badge)
+  ![Author](https://img.shields.io/badge/Criador-FNS%20Oficial-C084FC?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Versão-v1.0.0-6D28D9?style=for-the-badge)
+
 </div>
 
-[![GitHub contributors](https://img.shields.io/github/contributors/CostelaCNX/CNX-Updater)](https://github.com/CostelaCNX/CNX-Updater/graphs/contributors)
-[![GitHub All Releases](https://img.shields.io/github/downloads/CostelaCNX/CNX-Updater/total)](https://github.com/CostelaCNX/CNX-Updater/releases)
-[![Latest release](https://img.shields.io/github/v/release/CostelaCNX/CNX-Updater)](https://github.com/CostelaCNX/CNX-Updater/releases/latest)
-[![GitHub issues](https://img.shields.io/github/issues/CostelaCNX/CNX-Updater)](https://github.com/CostelaCNX/CNX-Updater/issues)
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.en.html)
+---
 
-Um homebrew de Nintendo Switch, baseado no homebrew [AIO-Switch-Updater](https://github.com/HamletDuFromage/aio-switch-updater/), para fazer o download e atualizar firmwares e o custom firmware [CNX](https://github.com/CostelaCNX/CNX-Updater/releases).
+## Sobre o FNS Updater
 
-CNX Pack é um pacote all-in-one (tudo em um) de custom firmware que inclui o Atmosphère, sigpatches, hekate, nyx e vários outros homebrews.
+O **FNS Updater** é um homebrew para **Nintendo Switch** (Atmosphère) desenvolvido por **FNS Oficial** (`feliphexp`), com interface redesenhada do zero em paleta **roxa moderna** (`Midnight Violet` / `Neon Amethyst`), fundo em gradiente, logo exclusiva feita com I.A. e painel inicial com informações do console em tempo real.
 
-Este homebrew suporta Atmosphère, ReiNX e SXOS, e funciona em consoles não corrigidos (`Erista`) and corrigidos (`V2/Mariko`).
+Ele reúne em um só lugar a atualização direta dos pacotes **Kefir** e **Oh! Qué Bacán**, além de uma aba dedicada para baixar e atualizar todos os **Homebrews criados por FNS Oficial**, firmwares oficiais, traduções e modificações.
 
-## **[FAÇA O DOWNLOAD POR AQUI!](https://github.com/CostelaCNX/CNX-Updater/releases/latest) 
+---
 
-## Como instalar?
-Baixe o arquivo `cnx-updater.zip` do link acima e o extraia na `raiz` do microSD.
-No final você deve ter uma pasta `cnx-updater` dentro da pasta `/switch`.
+## Funcionalidades
 
-## Onde achar o homebrew e como iniciá-lo?
-Abra a lista de homebrews do seu desbloqueio (no `Atmosphère` é o botão do `Album`) e execute o homebrew `CNX Updater`.
-Se você estiver com dúvidas de como usar o homebrew, aperte o botão `X` e uma janela de ajuda irá aparecer.
+- **Painel Inicial (`Hero Card`)**
+  - Exibe logo feita com I.A. e status do console em tempo real: **Firmware**, **Atmosphère / NAND**, **Revisão (Erista V1 ou Mariko / OLED / Lite)** e **espaço livre no microSD**.
+- **Pacotes CFW — Kefir & Oh! Qué Bacán**
+  - **Kefir (`rashevskyv/kefir`)**: lista as versões mais recentes diretamente das releases oficiais do GitHub, com tamanho em MB e changelog completo.
+  - **Oh! Qué Bacán (`ohquebacan/OQB-HATS-PACK`)**: lista os pacotes oficiais (HATS Pack padrão, Overclock, Nexus Bacán) com notas de versão.
+  - Suporte a verificação de `payload.bin` em consoles Mariko/OLED/Lite, instalação limpa opcional e reinício para payload.
+- **Homebrews FNS Oficial (Aba Exclusiva)**
+  - Download e instalação em 1 clique diretamente das releases do GitHub (`github.com/feliphexp`), com detecção automática de quais já estão instalados (`★ Instalado`):
+    - **FNS-TV** — IPTV para Nintendo Switch
+    - **FNS-Doctor** — Diagnóstico inteligente de crashes Atmosphère + overlay Tesla
+    - **FNS-Album** — Servidor Web Local e Galeria Wi-Fi do Álbum
+    - **FNS-DVR** — Cliente ONVIF, RTSP, PTZ analógico e DVR Intelbras
+    - **FNS-Deck** — Controle Macro Deck em PT-BR
+- **Firmwares**
+  - Download direto de firmwares para `/firmware/` com atalho integrado para instalar via **Daybreak** e alerta automático de temas customizados.
+- **Traduções & Modificações (Mods)**
+  - Instalação e remoção rápida de traduções PT-BR e modificações para jogos.
+- **Ferramentas**
+  - Configurações de internet, navegador web integrado, limpeza de arquivos temporários e histórico de alterações.
 
-## Descrição das funções
-### ⬦ Baixar Atmosphère
-- Baixa o pacote (`CNX`).
-  - Também é possível baixar pacote all-in-one (`GNX`) feito pelo Goma.
--  Após baixado, o programa irá instalar o pacote para você.
+---
 
-### ⬦ Baixar firmwares
-- Baixa os arquivos do firmware para a pasta `/firmware` que, posteriormente, podem ser instalados usando o homebrew Daybreak.
+## Instalação no Nintendo Switch
 
-### ⬦ Baixar traduções
-- As traduções são feitas por membros da cena e tem a finalidade de distribuir acessibilidade linguística aos jogos.
-- Algumas traduções precisam de passos específicos para que funcionem. Para maiores detalhes consulte os sites dos criadores das legendas:
-  - https://www.jumpmanclubbrasil.com.br/
-  - https://traducoespkg.tumblr.com/
-  - https://nintendonxbr.blogspot.com/
+1. Baixe o arquivo **`FNS-Updater.nro`** na aba [Releases](https://github.com/feliphexp/FNS-Updater/releases).
+2. Copie o arquivo para o seu cartão microSD em:
+   ```text
+   sdmc:/switch/FNS-Updater/FNS-Updater.nro
+   ```
+3. Abra o **Homebrew Menu** (recomendado segurar **`R`** ao abrir um jogo para rodar em modo completo) e inicie o **FNS Updater**.
 
-### ⬦ Baixar modificações
-- As modificações de jogos, também conhecidos por MODS, são feitas por membros da cena e tem a diversas finalidades. Vão desde melhorias gráficas até trapaças (cheats) ou trainers (uma espécie de trapaça adicionada quando o jogo não vem com trapaça "de fábrica".
-- Algumas modificaçõs precisam de passos específicos para que funcionem. Para maiores detalhes pesquise online sobre tais modificações e procure se inteirar sobre a mesma.
+> **Recomendação:** Para evitar corrompimento de dados no Nintendo Switch, utilize sempre o cartão microSD formatado em **FAT32** (evite exFAT).
 
-### ⬦ Extras (na página `Ferramentas`)
-- Editar as configurações da internet (DNS, endereço IP, MTU, etc). Adicione suas próprias configurações em `config/aio-switch-updater/internet.json`. Você vai achar um modelo desta configuração neste repositório.
-- Abrir o navegador de internet do Switch (precisa abrir usando um jogo e pressionar R).
-- Limpar os arquivos temporários baixados.
-- Abrir a última mensagem do dia (MOTD) disponível no servidor.
-- Consultar as alterações sofridas pelo homebrew (changelog).
+---
 
-## Disclaimer
-O CostelaCNX não detém nenhum direito de cópia sobre nenhum arquivo baixado por este homebrew e todo o crédito pertence aos seus respectivos proprietários. Se o atual proprietário do arquivo baixado por este atualizador solicitar, removeremos imediatamente a habilidade de baixar qualquer arquivo problemático.
+## Como Compilar
 
-## Agradecimentos especiais
-- [Coldmvm](https://github.com/coldmvm/) pelo brilhante homebew APG, no qual sem ele o CNX Pack não existiria.
-- [HamletDuFromage](https://github.com/HamletDuFromage/) pelo brilhante homebew AIO-Switch-Updater.
-- [natinusala](https://github.com/natinusala) pela biblioteca Borealis.
-- [Team Neptune](https://github.com/Team-Neptune) pelo código RCM usado.
-- [CostelaBR](https://github.com/CostelaCNX) pela sugestão da função de baixar traduções.
+### Requisitos
+- [devkitPro](https://devkitpro.org/) com `devkitA64`, `libnx` e portlibs Switch (`switch-curl`, `switch-zlib`, `switch-mbedtls`, `switch-glfw`, `switch-glm`, `switch-mesa`, `switch-glad`).
+- Opcional: `devkitARM` para compilar o payload auxiliar `app-rcm`.
 
-## 📝 Licença
+### No Windows
+Execute o script incluído no repositório:
+```bat
+build.bat
+```
 
-![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
+### No Linux / MSYS2
+```bash
+git clone --recursive https://github.com/feliphexp/FNS-Updater.git
+cd FNS-Updater
+make -j$(nproc)
+```
 
-O nome Nintendo Switch e logo são marcas registradas de [Nintendo](https://github.com/Nintendo). Este repositório não é afiliado a [Nintendo](https://github.com/Nintendo) ou nenhum dos seus parceiros.
+---
 
-The Nintendo Switch names and logos are a trademark of [Nintendo](https://github.com/Nintendo). This repository is in no way affiliated with [Nintendo](https://github.com/Nintendo) or any of its partners.
+## Créditos e Licença
+
+Este projeto é distribuído sob a licença **GPL-3.0** (veja o arquivo [LICENSE](LICENSE)).
+
+- **FNS Oficial (`feliphexp`)** — Criação do FNS Updater, design roxo, logo com I.A. e catálogo Homebrews FNS.
+- **CostelaCNX & coldmvm** — [CNX-Updater](https://github.com/CostelaCNX/CNX-Updater) (código base open-source gentilmente autorizado).
+- **HamletDuFromage** — [aio-switch-updater](https://github.com/HamletDuFromage/aio-switch-updater) (aplicação base original).
+- **rashevskyv** — [Kefir](https://github.com/rashevskyv/kefir).
+- **Oh! Qué Bacán** — [OQB-HATS-PACK](https://github.com/ohquebacan/OQB-HATS-PACK).
+- **natinusala** — Biblioteca de interface [Borealis](https://github.com/natinusala/borealis).
+- **Team Neptune** — Payload RCM de atualização.
