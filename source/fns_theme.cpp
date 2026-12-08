@@ -277,3 +277,103 @@ void FnsHeroCard::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned he
         pillX += pillW + 12.0f;
     }
 }
+
+FnsDashboardGrid::FnsDashboardGrid(const std::vector<DashboardMetric>& metrics)
+    : metrics(metrics)
+{
+    int rows = static_cast<int>((metrics.size() + 1) / 2);
+    this->setHeight(rows * 94 + std::max(0, rows - 1) * 12);
+}
+
+void FnsDashboardGrid::layout(NVGcontext* vg, brls::Style* style, brls::FontStash* stash)
+{
+    int rows = static_cast<int>((this->metrics.size() + 1) / 2);
+    this->height = rows * 94 + std::max(0, rows - 1) * 12;
+}
+
+void FnsDashboardGrid::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx)
+{
+    const float gap = 14.0f;
+    const float cardH = 94.0f;
+    const float cardW = (static_cast<float>(width) - gap) * 0.5f;
+    const float radius = 12.0f;
+
+    nvgFontFaceId(vg, ctx->fontStash->regular);
+
+    for (size_t i = 0; i < this->metrics.size(); i++) {
+        int col = static_cast<int>(i % 2);
+        int row = static_cast<int>(i / 2);
+
+        float cx = static_cast<float>(x) + col * (cardW + gap);
+        float cy = static_cast<float>(y) + row * (cardH + 12.0f);
+
+        // Fundo do card roxo escuro elevado
+        NVGpaint bg = nvgLinearGradient(
+            vg, cx, cy, cx + cardW, cy + cardH,
+            nvgRGBA(36, 16, 72, 225),
+            nvgRGBA(22, 10, 46, 235));
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, cx, cy, cardW, cardH, radius);
+        nvgFillPaint(vg, bg);
+        nvgFill(vg);
+
+        // Borda ametista sutil
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, cx + 0.5f, cy + 0.5f, cardW - 1.0f, cardH - 1.0f, radius);
+        nvgStrokeWidth(vg, 1.5f);
+        nvgStrokeColor(vg, nvgRGBA(168, 85, 247, 115));
+        nvgStroke(vg);
+
+        // Barrinha de acento violeta neon a esquerda do card
+        nvgBeginPath(vg);
+        nvgRoundedRect(vg, cx + 10.0f, cy + 14.0f, 4.0f, cardH - 28.0f, 2.0f);
+        nvgFillColor(vg, nvgRGB(192, 132, 252));
+        nvgFill(vg);
+
+        float tx = cx + 24.0f;
+        const auto& m = this->metrics[i];
+
+        // Titulo do card (lavanda)
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        nvgFontSize(vg, 14.0f);
+        nvgFillColor(vg, nvgRGB(196, 181, 253));
+        nvgText(vg, tx, cy + 12.0f, m.label.c_str(), nullptr);
+
+        // Valor principal (branco nitido)
+        nvgFontSize(vg, 21.0f);
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgText(vg, tx, cy + 32.0f, m.value.c_str(), nullptr);
+
+        // Subvalor ou barra de progresso (para cartao microSD)
+        if (m.progress >= 0.0f) {
+            float barX = tx;
+            float barY = cy + 62.0f;
+            float barW = cardW - 38.0f;
+            float barH = 8.0f;
+            float clamped = std::max(0.0f, std::min(1.0f, m.progress));
+
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, barX, barY, barW, barH, 4.0f);
+            nvgFillColor(vg, nvgRGBA(91, 51, 158, 120));
+            nvgFill(vg);
+
+            NVGpaint barGrad = nvgLinearGradient(
+                vg, barX, barY, barX + barW * clamped, barY,
+                nvgRGB(147, 51, 234),
+                nvgRGB(232, 121, 249));
+            nvgBeginPath(vg);
+            nvgRoundedRect(vg, barX, barY, std::max(8.0f, barW * clamped), barH, 4.0f);
+            nvgFillPaint(vg, barGrad);
+            nvgFill(vg);
+
+            nvgFontSize(vg, 13.0f);
+            nvgFillColor(vg, nvgRGB(185, 164, 228));
+            nvgText(vg, tx, cy + 74.0f, m.subValue.c_str(), nullptr);
+        }
+        else if (!m.subValue.empty()) {
+            nvgFontSize(vg, 14.0f);
+            nvgFillColor(vg, nvgRGB(185, 164, 228));
+            nvgText(vg, tx, cy + 64.0f, m.subValue.c_str(), nullptr);
+        }
+    }
+}

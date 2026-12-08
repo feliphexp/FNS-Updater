@@ -87,6 +87,13 @@ int main(int argc, char* argv[])
     splInitialize();
     romfsInit();
 
+    // Permite tirar screenshots e gravar videos do FNS Updater (botão Capture)
+    appletSetScreenShotPermission(AppletScreenShotPermission_Enable);
+    if (appletGetAppletType() == AppletType_Application) {
+        appletInitializeGamePlayRecording();
+        appletSetGamePlayRecordingState(1);
+    }
+
     CurrentCfw::running_cfw = CurrentCfw::getCFW();
 
     fs::createTree(fmt::format(CONFIG_PATH, BASE_FOLDER_NAME));
