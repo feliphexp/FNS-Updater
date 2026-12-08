@@ -45,6 +45,26 @@
     "confirm_install": "Download and install/update {} ({})?\n\nThe file will be automatically installed to your SD card.",
     "done_install": "{} ({}) has been installed on your Nintendo Switch!"
   },
+  "cheats": {
+    "title": "Cheats",
+    "description": "Download EdiZon/Breeze cheats and 60FPS/GFX patches from switch-cheats-db (version: {}).\nInstalled games detected: {}. Smart install extracts only for your installed games!",
+    "smart_header": "Smart Install (Installed Games Only)",
+    "manage_header": "Cheats Management",
+    "confirm_download": "Download and install:\n{}\n\nCheats will be extracted to /atmosphere/contents/ for your installed games only.",
+    "done_install": "Cheats installed successfully!\nEnable them via EdiZon or Breeze overlay.",
+    "remove_all": "Remove all installed cheats",
+    "remove_all_desc": "Deletes only /cheats folders without affecting translations, mods or sysmodules",
+    "confirm_remove": "Remove all cheat folders (/atmosphere/contents/*/cheats) from your microSD?",
+    "removed_done": "Done! Removed {} cheat folder(s)."
+  },
+  "saves": {
+    "description": "Download community saves (100%, DLCs) from GBAtemp / OQB straight to /JKSV/.\nGames marked with \u2605 are installed on your Switch!",
+    "search_button": "Search game by name...",
+    "search_desc": "Quick search across {} available saves",
+    "installed_header": "Saves for your installed games",
+    "all_header": "Full Saves Catalog ({})",
+    "done_download": "Save for '{}' downloaded to:\n{}\n\nOpen JKSV in Homebrew Menu, pick the game and Restore."
+  },
   "main": {
     "getting": "Getting {}",
     "firmware_text": "Firmware dumps from 'https://darthsternie.net/switch-firmwares/'.\nExtracted to '/firmware' for installation with Daybreak.\nCurrent Switch firmware: {}\n\nLatest {} firmwares:",
@@ -58,6 +78,8 @@
     "credits": "Credits",
     "update_ams": "Kefir & OQB",
     "fns_homebrews": "FNS Homebrews",
+    "cheats": "Cheats",
+    "saves": "Saves (JKSV)",
     "download_firmware": "Firmwares",
     "download_translations": "Translations",
     "download_mods": "Mods",

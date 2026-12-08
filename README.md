@@ -8,7 +8,7 @@
   ![Nintendo Switch](https://img.shields.io/badge/Nintendo%20Switch-Homebrew-7C3AED?style=for-the-badge&logo=nintendoswitch&logoColor=white)
   ![License](https://img.shields.io/badge/License-GPL--3.0-9333EA?style=for-the-badge)
   ![Author](https://img.shields.io/badge/Criador-FNS%20Oficial-C084FC?style=for-the-badge)
-  ![Version](https://img.shields.io/badge/Versão-v1.0.0-6D28D9?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Versão-v2.1.0-6D28D9?style=for-the-badge)
 
 </div>
 
@@ -37,6 +37,12 @@ Ele reúne em um só lugar a atualização direta dos pacotes **Kefir** e **Oh! 
     - **FNS-Album** — Servidor Web Local e Galeria Wi-Fi do Álbum
     - **FNS-DVR** — Cliente ONVIF, RTSP, PTZ analógico e DVR Intelbras
     - **FNS-Deck** — Controle Macro Deck em PT-BR
+- **Trapaças (Cheats) — Instalação Inteligente**
+  - Integrado ao banco oficial **`HamletDuFromage/switch-cheats-db`** (Cheats padrão EdiZon/Breeze + patches de **60 FPS, Resolução e Gráficos**).
+  - Filtra e extrai automaticamente **apenas para os jogos instalados no seu Switch** (`/atmosphere/contents/<TID>/cheats/`), além de oferecer opção para remover todas as trapaças com 1 clique.
+- **Saves (JKSV) — +200 Saves Completos**
+  - Integrado ao catálogo comunitário **`ohquebacan/Partidas`** (saves 100% e DLCs do GBAtemp).
+  - Detecta automaticamente seus jogos instalados (destacando-os no topo com `★`), inclui **busca por nome com teclado do Switch** e salva os arquivos `.zip` direto em `/JKSV/<Jogo>/` prontos para restaurar no **JKSV**.
 - **Firmwares**
   - Download direto de firmwares para `/firmware/` com atalho integrado para instalar via **Daybreak** e alerta automático de temas customizados.
 - **Traduções & Modificações (Mods)**

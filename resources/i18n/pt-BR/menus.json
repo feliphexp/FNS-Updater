@@ -45,6 +45,26 @@
     "confirm_install": "Deseja baixar e instalar/atualizar {} ({})?\n\nO arquivo será instalado automaticamente na pasta correta do seu cartão SD.",
     "done_install": "{} ({}) instalado com sucesso no seu Nintendo Switch!"
   },
+  "cheats": {
+    "title": "Trapaças (Cheats)",
+    "description": "Baixe trapaças (EdiZon / Breeze) e patches de 60 FPS / gráficos diretamente do switch-cheats-db (versão: {}).\nJogos detectados no seu Switch: {}. A instalação inteligente extrai apenas para seus jogos instalados!",
+    "smart_header": "Instalação Inteligente (Jogos Instalados)",
+    "manage_header": "Gerenciamento de Trapaças",
+    "confirm_download": "Deseja baixar e instalar:\n{}\n\nOs arquivos serão extraídos em /atmosphere/contents/ apenas para os jogos instalados no seu console.",
+    "done_install": "Trapaças instaladas com sucesso!\nAtive-as pelo overlay EdiZon ou Breeze dentro do jogo.",
+    "remove_all": "Remover todas as trapaças instaladas",
+    "remove_all_desc": "Apaga apenas as pastas /cheats sem afetar traduções, mods ou sysmodules",
+    "confirm_remove": "Deseja remover todas as pastas de trapaças (/atmosphere/contents/*/cheats) do seu microSD?",
+    "removed_done": "Concluído! {} pasta(s) de trapaças removida(s)."
+  },
+  "saves": {
+    "description": "Baixe saves prontos (100%, DLCs, desbloqueados) da comunidade GBAtemp / Oh! Qué Bacán direto para /JKSV/.\nJogos marcados com \u2605 estão instalados no seu Switch!",
+    "search_button": "Pesquisar jogo por nome...",
+    "search_desc": "Busca rápida entre {} saves disponíveis no catálogo",
+    "installed_header": "Saves para seus jogos instalados",
+    "all_header": "Catálogo Completo de Saves ({})",
+    "done_download": "Save de '{}' salvo em:\n{}\n\nAbra o JKSV no Homebrew Menu, selecione o jogo e escolha Restaurar."
+  },
   "main": {
     "getting": "Baixando {}",
     "firmware_text": "Todos os firmwares estão disponíveis em 'https://darthsternie.net/switch-firmwares/'.\nDepois de baixado ele será extraído para a pasta '/firmware' para instalação via 'Daybreak'.\nFirmware atual no seu Switch: {}\n\nAbaixo estão listados os últimos {} firmwares:",
@@ -58,6 +78,8 @@
     "credits": "Créditos",
     "update_ams": "Kefir & OQB",
     "fns_homebrews": "Homebrews FNS",
+    "cheats": "Trapaças",
+    "saves": "Saves (JKSV)",
     "download_firmware": "Firmwares",
     "download_translations": "Traduções",
     "download_mods": "Modificações",

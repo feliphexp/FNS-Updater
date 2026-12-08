@@ -24,6 +24,17 @@ constexpr const char SWITCH_DIR_PATH[] = "/switch/";
 constexpr const char HOMEBREW_ZIP_PATH[] = "/config/{}-updater/homebrew.zip";
 
 /*
+FONTES DE TRAPACAS (CHEATS) E SAVES (JKSV)
+*/
+constexpr const char CHEATS_DB_COMPLETE_URL[] = "https://github.com/HamletDuFromage/switch-cheats-db/releases/latest/download/contents_complete.zip";
+constexpr const char CHEATS_DB_STANDARD_URL[] = "https://github.com/HamletDuFromage/switch-cheats-db/releases/latest/download/contents.zip";
+constexpr const char CHEATS_DB_GFX_URL[] = "https://github.com/HamletDuFromage/switch-cheats-db/releases/latest/download/contents_60fps-res-gfx.zip";
+constexpr const char CHEATS_DB_VERSION_URL[] = "https://github.com/HamletDuFromage/switch-cheats-db/releases/latest/download/VERSION";
+constexpr const char CHEATS_ZIP_PATH[] = "/config/{}-updater/cheats.zip";
+constexpr const char SAVES_CATALOG_URL[] = "https://raw.githubusercontent.com/ohquebacan/OQB-HATS-PACK/main/partidas.json";
+constexpr const char JKSV_DIR_PATH[] = "/JKSV/";
+
+/*
 DO NOT CHANGE THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING
 */
 

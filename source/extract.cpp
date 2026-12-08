@@ -208,4 +208,56 @@ namespace extract {
             updatedTitlesFile.close();
         }
     }
+
+    int extractCheats(const std::string& filename, bool onlyInstalled)
+    {
+        std::set<std::string> installedSet;
+        if (onlyInstalled) {
+            std::vector<std::string> tids = getInstalledTitlesNs();
+            for (const auto& t : tids) {
+                installedSet.insert(util::upperCase(t));
+            }
+        }
+
+        if (!std::filesystem::exists(AMS_PATH)) {
+            fs::createTree(AMS_PATH);
+        }
+        chdir(AMS_PATH);
+
+        zipper::Unzipper unzipper(filename);
+        std::vector<zipper::ZipEntry> entries = unzipper.entries();
+        ProgressEvent::instance().setTotalSteps(entries.size() + 1);
+        ProgressEvent::instance().setStep(0);
+
+        int extractedCount = 0;
+        for (const auto& entry : entries) {
+            if (ProgressEvent::instance().getInterupt()) {
+                break;
+            }
+
+            bool shouldExtract = !onlyInstalled;
+            if (onlyInstalled && entry.name.size() >= 25 && entry.name.rfind("contents/", 0) == 0) {
+                std::string tid = util::upperCase(entry.name.substr(9, 16));
+                if (installedSet.find(tid) != installedSet.end()) {
+                    shouldExtract = true;
+                }
+            }
+
+            if (shouldExtract) {
+                try {
+                    unzipper.extractEntry(entry.name);
+                    if (entry.name.size() > 4 && entry.name.substr(entry.name.size() - 4) == ".txt") {
+                        extractedCount++;
+                    }
+                }
+                catch (...) {
+                }
+            }
+            ProgressEvent::instance().incrementStep(1);
+        }
+
+        unzipper.close();
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+        return extractedCount;
+    }
 }  // namespace extract
