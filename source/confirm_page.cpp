@@ -16,9 +16,18 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
 
     this->button = (new brls::Button(brls::ButtonStyle::REGULAR))->setLabel(done ? "menus/common/back"_i18n : "menus/common/continue"_i18n);
     this->button->setParent(this);
-    this->button->getClickEvent()->subscribe([frame, this](View* view) {
+    this->button->getClickEvent()->subscribe([frame, this, isUpdating](View* view) {
         if (!frame->isLastStage()) {
             frame->nextStage();
+        }
+        else if (isUpdating && std::filesystem::exists("/switch/FNS-Updater/FNS-Updater.nro.new")) {
+            // Libera o lock do romfs no .nro atual, substitui pelo .nro.new e reinicia o app
+            romfsExit();
+            std::error_code ec;
+            std::filesystem::remove("/switch/FNS-Updater/FNS-Updater.nro", ec);
+            std::filesystem::rename("/switch/FNS-Updater/FNS-Updater.nro.new", "/switch/FNS-Updater/FNS-Updater.nro", ec);
+            envSetNextLoad("/switch/FNS-Updater/FNS-Updater.nro", "\"/switch/FNS-Updater/FNS-Updater.nro\"");
+            brls::Application::quit();
         }
         else if (this->done) {
             brls::Application::pushView(new MainFrame());
@@ -49,19 +58,8 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
     this->label->setHorizontalAlign(NVG_ALIGN_CENTER);
     this->label->setParent(this);
 
-    if (!isUpdating)
-    {
-        if (this->done || this->reboot)
-            this->registerAction("", brls::Key::B, [this] { return true; });
-    }
-    else
-    {
-        if (this->done || this->reboot)
-		{
-		    this->registerAction("", brls::Key::A, [this] { return true; });
-            this->registerAction("", brls::Key::B, [this] { return true; });
-            this->registerAction("", brls::Key::PLUS, [this] { return true; });
-        }
+    if (this->done || this->reboot || isUpdating) {
+        this->registerAction("", brls::Key::B, [this] { return true; });
     }
 }
 

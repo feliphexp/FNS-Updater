@@ -42,11 +42,11 @@ void UpdateTab::CreateDownloadItems()
 
 void UpdateTab::CreateStagedFrames(const std::string& operation)
 {
-    // Busca dinamicamente o asset .nro na ultima release (evita 404 e crash do app-forwarder)
+    // Busca dinamicamente o asset .nro na ultima release, com fallback direto (evita rate-limit)
     nlohmann::ordered_json release;
     download::getRequest(fmt::format(APP_INFO, GITHUB_USER), release, {"accept: application/vnd.github.v3+json"});
 
-    std::string nroUrl = "";
+    std::string nroUrl = fmt::format("https://github.com/{}/FNS-Updater/releases/latest/download/FNS-Updater.nro", GITHUB_USER);
     if (!release.empty() && release.contains("assets") && release["assets"].is_array()) {
         for (const auto& asset : release["assets"]) {
             if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
@@ -58,20 +58,21 @@ void UpdateTab::CreateStagedFrames(const std::string& operation)
         }
     }
 
-    if (nroUrl.empty()) {
-        util::showDialogBoxInfo("Nenhum arquivo .nro encontrado na última release do GitHub.");
-        return;
-    }
-
     brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
     stagedFrame->setTitle(operation);
 
     stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, [nroUrl]() {
         fs::createTree("/switch/FNS-Updater/");
-        long status = download::downloadFile(nroUrl, "/switch/FNS-Updater/FNS-Updater.nro", OFF);
+        std::error_code ec;
+        std::filesystem::remove("/switch/FNS-Updater/FNS-Updater.nro.new", ec);
+        long status = download::downloadFile(nroUrl, "/switch/FNS-Updater/FNS-Updater.nro.new", OFF);
         ProgressEvent::instance().setStatusCode(status);
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
     }));
-    stagedFrame->addStage(new ConfirmPage(stagedFrame, "FNS Updater atualizado com sucesso!\nFeche e abra o homebrew novamente para usar a nova versão.", true));
+    stagedFrame->addStage(new ConfirmPage(
+        stagedFrame,
+        "Download concluído!\n\nPressione 'Continuar' para aplicar a atualização e reiniciar o FNS Updater automaticamente.",
+        false, false, true, true));
     brls::Application::pushView(stagedFrame);
 }
 
