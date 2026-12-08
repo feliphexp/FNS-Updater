@@ -37,12 +37,16 @@ void ListExtraTab::createList(contentType type)
     std::vector<std::string> itemFolders;
 
     const nlohmann::ordered_json jsonExtras = util::getValueFromKey(this->nxlinks, contentTypeNames[(int)type].data());
-    if (jsonExtras.size()) {
+    if (jsonExtras.is_object() && jsonExtras.size()) {
         for (auto it = jsonExtras.begin(); it != jsonExtras.end(); ++it)
-        {            
+        {
+            if (!(*it).is_object() || !(*it).contains("enabled") || !(*it)["enabled"].is_boolean())
+                continue;
             bool enabled = (*it)["enabled"].get<bool>();
             
             if (enabled) {
+                if (!(*it).contains("link") || !(*it)["link"].is_string() || !(*it).contains("size") || !(*it)["size"].is_string())
+                    continue;
                 //resetting variables
                 sInstalledFile = "";
                 sInstalledSize = -1;

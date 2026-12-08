@@ -561,16 +561,35 @@ GMPACK METHODS
         nlohmann::ordered_json json;
         getRequest(url, json, {"accept: application/vnd.github.v3+json"});
 
-        std:: string tmpName = "";
-        std:: string tmpURL = "";
+        if (!json.is_array()) {
+            return res;
+        }
+
         int i = 0;
-        for (auto it = json.begin(); it != json.end(); ++it) {
-            tmpName = fmt::format("{} ({}MB)", (*it)["name"], ((*it)["assets"][0]["size"].get<int>() / 1048576));
-            tmpURL = (*it)["assets"][0]["browser_download_url"];
-            res.push_back(std::make_pair(tmpName, tmpURL));
-            i++;
-            if (i >= max)
-                return res;
+        for (const auto& rel : json) {
+            try {
+                if (!rel.is_object()) continue;
+                if (!rel.contains("assets") || !rel["assets"].is_array() || rel["assets"].empty()) continue;
+
+                const auto& asset = rel["assets"][0];
+                if (!asset.is_object() || !asset.contains("browser_download_url") || !asset["browser_download_url"].is_string()) continue;
+
+                std::string relName = (rel.contains("name") && rel["name"].is_string() && !rel["name"].get<std::string>().empty())
+                    ? rel["name"].get<std::string>()
+                    : (rel.contains("tag_name") && rel["tag_name"].is_string() ? rel["tag_name"].get<std::string>() : "Firmware");
+
+                int64_t sizeBytes = (asset.contains("size") && asset["size"].is_number()) ? asset["size"].get<int64_t>() : 0;
+                std::string tmpName = fmt::format("{} ({}MB)", relName, static_cast<int>(sizeBytes / 1048576));
+                std::string tmpURL = asset["browser_download_url"].get<std::string>();
+
+                res.push_back(std::make_pair(tmpName, tmpURL));
+                i++;
+                if (i >= max)
+                    return res;
+            }
+            catch (...) {
+                continue;
+            }
         }
         return res;
     }

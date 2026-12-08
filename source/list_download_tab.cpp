@@ -41,12 +41,13 @@ void ListDownloadTab::createList(contentType type, std::string& sVer)
     switch (type) {
         case contentType::fw: {
             firm = util::getValueFromKey(this->nxlinks, "firmwares");
-            if (!firm.empty()) {
-                url = firm["releases"];
-                links = download::getLinksFromGitHubReleases(url, MAX_FETCH_LINKS);
+            if (firm.is_object() && firm.contains("releases") && firm["releases"].is_string()) {
+                url = firm["releases"].get<std::string>();
             }
-            else
-                links.clear();
+            else {
+                url = "https://api.github.com/repos/THZoria/NX_Firmware/releases";
+            }
+            links = download::getLinksFromGitHubReleases(url, MAX_FETCH_LINKS);
             break;
         }
         default:
