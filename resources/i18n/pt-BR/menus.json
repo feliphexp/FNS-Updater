@@ -6,9 +6,11 @@
     "disclaimers": "\u25c6 {} {} não detém direitos autorais sobre os pacotes CFW, firmwares ou traduções baixados; todos os créditos pertencem aos seus respectivos criadores.\n\u25c6 Os pacotes Kefir, Oh! Qué Bacán e os Homebrews FNS são obtidos diretamente das releases oficiais do GitHub.\n\u25c6 Projeto mantido por FNS Oficial ({})."
   },
   "credits": {
-    "title_main": "{} desenvolvido por {} — baseado em projetos open-source incríveis da cena Nintendo Switch:",
+    "special_thanks_title": "\u2605 Agradecimento Especial",
+    "special_thanks_text": "Um agradecimento muito especial a Biel, Arroba, Gian e Taty pelo apoio, parceria, testes e incentivo para tornar o FNS Updater realidade!",
+    "title_main": "{} desenvolvido por {}:",
     "title_credits": "Créditos",
-    "credits_text": "\u2605 FNS Oficial (feliphexp) — Criação do {}, design roxo, logo com I.A. e catálogo Homebrews FNS.\n\u2605 CostelaCNX & coldmvm — CNX-Updater (código base gentilmente autorizado).\n\u2605 HamletDuFromage — AIO-Switch-Updater (aplicação base original).\n\u2605 rashevskyv — Pacote Kefir para Nintendo Switch.\n\u2605 Oh! Qué Bacán (ohquebacan) — OQB HATS Pack.\n\u2605 natinusala — Biblioteca de interface Borealis.\n\u2605 Team Neptune — Payload RCM de atualização.",
+    "credits_text": "\u2605 FNS Oficial (feliphexp) — Criação do {}, design roxo, logo com I.A., Dashboard e catálogo Homebrews FNS.\n\u2605 HamletDuFromage — AIO-Switch-Updater & switch-cheats-db.\n\u2605 rashevskyv — Pacote Kefir para Nintendo Switch.\n\u2605 Oh! Qué Bacán (ohquebacan) — OQB HATS Pack e catálogo de Saves.\n\u2605 ad3333m — CardsNX (Menu HOME Customizado).\n\u2605 Nextendo Network — Prelude-Nextendo.\n\u2605 natinusala — Biblioteca de interface Borealis.",
     "title_beta": "Homebrews FNS Oficial no GitHub",
     "beta_text": "\u2605 FNS-TV — IPTV para Nintendo Switch\n\u2605 FNS-Doctor — Diagnóstico de crashes Atmosphère + overlay Tesla\n\u2605 FNS-Album — Servidor Web Local e Galeria Wi-Fi do Álbum\n\u2605 FNS-DVR — Cliente ONVIF, RTSP, PTZ e DVR Intelbras\n\u2605 FNS-Deck — Controle Macro Deck em PT-BR"
   },

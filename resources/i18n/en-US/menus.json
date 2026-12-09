@@ -6,9 +6,11 @@
     "disclaimers": "\u25c6 {} {} does not hold copyright over downloaded CFW packs, firmwares, or mods; all credits belong to their respective authors.\n\u25c6 Kefir, Oh! Qué Bacán packs and FNS Homebrews are fetched directly from official GitHub releases.\n\u25c6 Maintained by FNS Oficial ({})."
   },
   "credits": {
-    "title_main": "{} created by {} — built on open-source Nintendo Switch community projects:",
+    "special_thanks_title": "\u2605 Special Thanks",
+    "special_thanks_text": "A very special thank you to Biel, Arroba, Gian, and Taty for the support, testing, and encouragement in making FNS Updater a reality!",
+    "title_main": "{} created by {}:",
     "title_credits": "Credits",
-    "credits_text": "\u2605 FNS Oficial (feliphexp) — {} creation, purple UI redesign, AI logo & FNS Homebrews.\n\u2605 CostelaCNX & coldmvm — CNX-Updater (authorized open-source base).\n\u2605 HamletDuFromage — AIO-Switch-Updater (original base application).\n\u2605 rashevskyv — Kefir CFW Pack.\n\u2605 Oh! Qué Bacán (ohquebacan) — OQB HATS Pack.\n\u2605 natinusala — Borealis UI Library.\n\u2605 Team Neptune — RCM updater payload.",
+    "credits_text": "\u2605 FNS Oficial (feliphexp) — {} creation, purple UI redesign, AI logo, Dashboard & FNS Homebrews.\n\u2605 HamletDuFromage — AIO-Switch-Updater & switch-cheats-db.\n\u2605 rashevskyv — Kefir CFW Pack.\n\u2605 Oh! Qué Bacán (ohquebacan) — OQB HATS Pack & Saves catalog.\n\u2605 ad3333m — CardsNX Custom HOME Menu.\n\u2605 Nextendo Network — Prelude-Nextendo.\n\u2605 natinusala — Borealis UI Library.",
     "title_beta": "FNS Oficial Homebrews on GitHub",
     "beta_text": "\u2605 FNS-TV — IPTV for Nintendo Switch\n\u2605 FNS-Doctor — Atmosphère Crash Diagnostics + Tesla overlay\n\u2605 FNS-Album — Local Wi-Fi Album Web Server & Gallery\n\u2605 FNS-DVR — ONVIF, RTSP, PTZ & Intelbras DVR client\n\u2605 FNS-Deck — Macro Deck Controller (PT-BR)"
   },

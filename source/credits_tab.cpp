@@ -6,13 +6,15 @@ using namespace i18n::literals;
 
 CreditsTab::CreditsTab()
 {
-    brls::Label* text = new brls::Label(
-        brls::LabelStyle::DESCRIPTION,
-        fmt::format("menus/credits/title_main"_i18n, APP_FULL_NAME, BRAND_FULL_NAME),
+    // Agradecimento Especial no topo
+    this->addView(new brls::Header("menus/credits/special_thanks_title"_i18n));
+    brls::Label* thanks = new brls::Label(
+        brls::LabelStyle::REGULAR,
+        "menus/credits/special_thanks_text"_i18n,
         true);
-    this->addView(text);
+    this->addView(thanks);
 
-    // Credits
+    // Creditos principais
     this->addView(new brls::Header("menus/credits/title_credits"_i18n));
     brls::Label* credits = new brls::Label(
         brls::LabelStyle::SMALL,
@@ -20,7 +22,7 @@ CreditsTab::CreditsTab()
         true);
     this->addView(credits);
 
-    // Comunidade e Projetos
+    // Homebrews FNS Oficial no GitHub
     this->addView(new brls::Header("menus/credits/title_beta"_i18n));
     brls::Label* beta = new brls::Label(
         brls::LabelStyle::SMALL,

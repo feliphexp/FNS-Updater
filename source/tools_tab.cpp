@@ -86,6 +86,87 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
     });
     this->addView(sdTest);
 
+    // Gerenciador de Sysmodules (ligar / desligar boot2.flag)
+    brls::ListItem* sysmodBtn = new brls::ListItem(
+        "\u2605 Gerenciador de Sysmodules (Ligar / Desligar)",
+        "Ative ou desative módulos de sistema em /atmosphere/contents/ (boot2.flag)");
+    sysmodBtn->setValue("Abrir");
+    sysmodBtn->setHeight(LISTITEM_HEIGHT + 20);
+    sysmodBtn->getClickEvent()->subscribe([](brls::View* view) {
+        brls::List* list = new brls::List();
+        std::error_code ec;
+        const std::string contentsDir = util::getContentsPath();
+        int count = 0;
+
+        auto friendlySysmodName = [](const std::string& tid, const std::string& folderPath) -> std::string {
+            std::string tbPath = folderPath + "/toolbox.json";
+            std::error_code tec;
+            if (std::filesystem::exists(tbPath, tec)) {
+                nlohmann::json tb = fs::parseJsonFile(tbPath);
+                if (tb.is_object() && tb.contains("name") && tb["name"].is_string()) {
+                    return tb["name"].get<std::string>() + " (" + tid + ")";
+                }
+            }
+            std::string u = util::upperCase(tid);
+            if (u == "010000000000BD00") return "MissionControl (" + u + ")";
+            if (u == "420000000007E51A") return "nx-ovlloader / Tesla (" + u + ")";
+            if (u == "00FF0000636C6BFF") return "sys-clk (" + u + ")";
+            if (u == "420000000000000E") return "sys-ftpd-light (" + u + ")";
+            if (u == "0100000000000352") return "emuiibo (" + u + ")";
+            if (u == "00FF0000A53BB665") return "sys-con (" + u + ")";
+            if (u == "4200000000000010") return "ldn_mitm (" + u + ")";
+            if (u == "0100000000000F12") return "SaltyNX (" + u + ")";
+            if (u == "420000000000000B") return "sys-patch (" + u + ")";
+            return "Sysmodule " + u;
+        };
+
+        if (std::filesystem::exists(contentsDir, ec)) {
+            for (const auto& entry : std::filesystem::directory_iterator(contentsDir, ec)) {
+                if (!entry.is_directory(ec)) continue;
+                std::string folderPath = entry.path().string();
+                std::string tid = entry.path().filename().string();
+
+                bool isSysmodule = std::filesystem::exists(folderPath + "/exefs.nsp", ec) ||
+                                   std::filesystem::exists(folderPath + "/toolbox.json", ec);
+                if (!isSysmodule) continue;
+
+                std::string flagDir  = folderPath + "/flags";
+                std::string flagFile = flagDir + "/boot2.flag";
+                bool enabled = std::filesystem::exists(flagFile, ec);
+
+                brls::ListItem* item = new brls::ListItem(friendlySysmodName(tid, folderPath));
+                item->setValue(enabled ? "\u2605 Ativo" : "Desativado");
+                item->setHeight(LISTITEM_HEIGHT);
+                item->getClickEvent()->subscribe([item, flagDir, flagFile](brls::View* v) {
+                    std::error_code fec;
+                    if (std::filesystem::exists(flagFile, fec)) {
+                        std::filesystem::remove(flagFile, fec);
+                        item->setValue("Desativado");
+                    }
+                    else {
+                        fs::createTree(flagDir + "/");
+                        std::ofstream f(flagFile);
+                        f.close();
+                        item->setValue("\u2605 Ativo");
+                    }
+                });
+                list->addView(item);
+                count++;
+            }
+        }
+
+        if (count == 0) {
+            brls::Label* empty = new brls::Label(brls::LabelStyle::REGULAR, "Nenhum sysmodule encontrado em /atmosphere/contents/.", true);
+            empty->setHorizontalAlign(NVG_ALIGN_CENTER);
+            list->addView(empty);
+        }
+
+        brls::AppletFrame* popup = new brls::AppletFrame(true, true);
+        popup->setContentView(list);
+        brls::PopupFrame::open(fmt::format("Sysmodules ({}) — Reinicie após alterar", count), popup, "", "");
+    });
+    this->addView(sysmodBtn);
+
     brls::ListItem* netSettings = new brls::ListItem("menus/tools/internet_settings"_i18n);
     netSettings->getClickEvent()->subscribe([](brls::View* view) {
         brls::PopupFrame::open("menus/tools/internet_settings"_i18n, new NetPage(), "", "");

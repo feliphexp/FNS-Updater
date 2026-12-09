@@ -419,6 +419,182 @@ void FnsHomebrewsTab::populateHomebrews()
         dialog->open();
     });
     this->addView(nextendoCfgItem);
+
+    // Secao 4: Overlays, Sysmodules & Homebrews Essenciais da Comunidade
+    this->addView(new brls::Header("Overlays, Sysmodules & Essenciais"));
+
+    brls::Label* essDesc = new brls::Label(
+        brls::LabelStyle::DESCRIPTION,
+        "Instale em 1 clique os módulos e utilitários essenciais da cena Nintendo Switch diretamente das releases oficiais do GitHub.",
+        true);
+    this->addView(essDesc);
+
+    struct EssentialEntry
+    {
+        std::string name;
+        std::string desc;
+        std::string repo;         // owner/repo
+        std::string directAsset;  // vazio = busca primeiro .zip na latest release
+        std::string destDir;      // usado se nao for zip (ex: /switch/.overlays/ ou /switch/JKSV/)
+        std::string destFile;     // nome final do arquivo ou arquivo de checagem se instalado
+        std::string checkPath;
+        bool isZip;
+    };
+
+    const std::vector<EssentialEntry> essentials = {
+        {
+            "MissionControl",
+            "Use controles de PS4, PS5 e Xbox via Bluetooth no Switch",
+            "ndeadly/MissionControl",
+            "",
+            "/",
+            "",
+            "/atmosphere/contents/010000000000bd00",
+            true
+        },
+        {
+            "Ultrahand Overlay",
+            "Menu overlay moderno (L + D-Pad Baixo + R3) em /switch/.overlays/",
+            "ppkantorski/Ultrahand-Overlay",
+            "ovlmenu.ovl",
+            "/switch/.overlays/",
+            "ovlmenu.ovl",
+            "/switch/.overlays/ovlmenu.ovl",
+            false
+        },
+        {
+            "Status Monitor Overlay",
+            "Exibe FPS, temperatura CPU/GPU e clocks em tempo real",
+            "masagrator/Status-Monitor-Overlay",
+            "Status-Monitor-Overlay.zip",
+            "/",
+            "",
+            "/switch/.overlays/Status-Monitor-Overlay.ovl",
+            true
+        },
+        {
+            "FPSLocker",
+            "Desbloqueie 60 FPS e controle o framerate nos jogos",
+            "masagrator/FPSLocker",
+            "FPSLocker.ovl",
+            "/switch/.overlays/",
+            "FPSLocker.ovl",
+            "/switch/.overlays/FPSLocker.ovl",
+            false
+        },
+        {
+            "sys-patch",
+            "Patches automáticos (sigpatches dinâmicos) para qualquer Atmosphère",
+            "impeeza/sys-patch",
+            "",
+            "/",
+            "",
+            "/atmosphere/contents/420000000000000B",
+            true
+        },
+        {
+            "Sphaira",
+            "Substituto moderno e rápido para o Homebrew Menu",
+            "ITotalJustice/sphaira",
+            "sphaira.zip",
+            "/",
+            "",
+            "/switch/sphaira/sphaira.nro",
+            true
+        },
+        {
+            "JKSV",
+            "Gerenciador de saves oficial (para restaurar os saves da aba Saves)",
+            "J-D-K/JKSV",
+            "JKSV.nro",
+            "/switch/JKSV/",
+            "JKSV.nro",
+            "/switch/JKSV/JKSV.nro",
+            false
+        },
+        {
+            "Breeze",
+            "Editor e gerenciador avançado de trapaças (cheats)",
+            "tomvita/Breeze-Beta",
+            "Breeze.zip",
+            "/",
+            "",
+            "/switch/Breeze/Breeze.nro",
+            true
+        }
+    };
+
+    for (const auto& ess : essentials) {
+        bool installed = std::filesystem::exists(ess.checkPath, ec);
+        brls::ListItem* essItem = new brls::ListItem(
+            fmt::format("{}{}", installed ? "\u2605 " : "", ess.name),
+            ess.desc);
+        essItem->setValue(installed ? "\u2605 Instalado" : "Baixar");
+        essItem->setHeight(LISTITEM_HEIGHT + 22);
+        essItem->getClickEvent()->subscribe([this, ess](brls::View* view) {
+            std::string url;
+            std::string versionTag = "Mais recente";
+            std::string body = ess.desc;
+
+            if (!ess.directAsset.empty()) {
+                url = fmt::format("https://github.com/{}/releases/latest/download/{}", ess.repo, ess.directAsset);
+            }
+            else {
+                nlohmann::ordered_json rel;
+                download::getRequest(
+                    fmt::format("https://api.github.com/repos/{}/releases/latest", ess.repo),
+                    rel,
+                    {"accept: application/vnd.github.v3+json"});
+                if (rel.is_object()) {
+                    if (rel.contains("tag_name") && rel["tag_name"].is_string()) {
+                        versionTag = rel["tag_name"].get<std::string>();
+                    }
+                    if (rel.contains("assets") && rel["assets"].is_array()) {
+                        for (const auto& asset : rel["assets"]) {
+                            if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
+                            std::string aname = util::lowerCase(asset["name"].get<std::string>());
+                            if (aname.size() >= 4 && aname.substr(aname.size() - 4) == ".zip" && aname.find("debug") == std::string::npos) {
+                                url = asset["browser_download_url"].get<std::string>();
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (url.empty()) {
+                util::showDialogBoxInfo("Não foi possível obter o link de download do GitHub agora. Tente novamente em alguns minutos.");
+                return;
+            }
+
+            if (ess.isZip) {
+                this->installHomebrew(ess.name, versionTag, url, body, "", "", true);
+            }
+            else {
+                brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+                stagedFrame->setTitle(fmt::format("menus/main/getting"_i18n, ess.name));
+                stagedFrame->addStage(new ConfirmPage(
+                    stagedFrame,
+                    fmt::format("Deseja baixar e instalar {} ({})?\n\nDestino: {}{}", ess.name, versionTag, ess.destDir, ess.destFile)));
+                std::string dDir = ess.destDir;
+                std::string dFile = ess.destDir + ess.destFile;
+                stagedFrame->addStage(new WorkerPage(
+                    stagedFrame,
+                    "menus/common/downloading"_i18n,
+                    [url, dDir, dFile]() {
+                        fs::createTree(dDir);
+                        long status = download::downloadFile(url, dFile, OFF);
+                        ProgressEvent::instance().setStatusCode(status);
+                    }));
+                stagedFrame->addStage(new ConfirmPage(
+                    stagedFrame,
+                    fmt::format("{} instalado com sucesso em {}{}!", ess.name, ess.destDir, ess.destFile),
+                    true));
+                brls::Application::pushView(stagedFrame);
+            }
+        });
+        this->addView(essItem);
+    }
 }
 
 void FnsHomebrewsTab::installHomebrew(
