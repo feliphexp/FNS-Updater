@@ -79,10 +79,15 @@ void WorkerPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned hei
             }
         }
         else {
-            this->progressDisp->setProgress(ProgressEvent::instance().getStep(), ProgressEvent::instance().getMax());
+            int step = ProgressEvent::instance().getStep();
+            int maxStep = ProgressEvent::instance().getMax();
+            this->progressDisp->setProgress(step, maxStep);
             this->progressDisp->frame(ctx);
             if (ProgressEvent::instance().getTotal()) {
                 this->label->setText(fmt::format("{0} ({1:.1f} MB de {2:.1f} MB - {3:.1f} MB/s)", text, ProgressEvent::instance().getNow() / 0x100000, ProgressEvent::instance().getTotal() / 0x100000, ProgressEvent::instance().getSpeed() / 0x100000));
+            }
+            else if (maxStep > 1 && step > 0) {
+                this->label->setText(fmt::format("{0} ({1} / {2})", text, step, maxStep));
             }
             this->label->frame(ctx);
         }

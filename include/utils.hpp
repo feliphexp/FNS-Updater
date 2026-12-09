@@ -28,7 +28,7 @@ namespace util {
     void downloadArchive(const std::string& url, contentType type, long& status_code);
     void downloadArchiveFaster(const nlohmann::ordered_json& json, contentType type);
     void downloadArchiveFaster(const nlohmann::ordered_json& json, contentType type, long& status_code);
-    void extractArchive(contentType type);
+    void extractArchive(contentType type, bool fullClean = false);
     std::string formatListItemTitle(const std::string& str, size_t maxScore = 140);
     std::string formatApplicationId(u64 ApplicationId);
     void shutDown(bool reboot = false);

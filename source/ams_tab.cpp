@@ -118,7 +118,32 @@ void AmsTab::CreateGithubPackItems(const std::string& apiUrl, const std::string&
                             brls::Application::crash("menus/errors/mariko_payload_missing"_i18n);
                         }
                         else {
-                            CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista);
+                            // Pergunta o modo de instalacao NA THREAD PRINCIPAL (nunca dentro da thread de extracao!)
+                            brls::Dialog* modeDlg = new brls::Dialog(
+                                fmt::format(
+                                    "Escolha o modo de instalação para {} ({}):\n\n"
+                                    "• Atualização Normal: atualiza os arquivos mantendo seus overlays e módulos.\n"
+                                    "• Instalação Limpa (Recomendado ao trocar de pacote): limpa /atmosphere, /bootloader e /switch/.overlays, preservando jogos, emuNAND, saves e /config.",
+                                    packName, relName));
+                            modeDlg->addButton("Atualização Normal", [this, modeDlg, relName, url, sizeMB, packName, body, operation](brls::View* v) {
+                                modeDlg->close();
+                                CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, false);
+                            });
+                            modeDlg->addButton("Instalação Limpa", [this, modeDlg, relName, url, sizeMB, packName, body, operation](brls::View* v) {
+                                modeDlg->close();
+                                brls::Dialog* confirmClean = new brls::Dialog("menus/utils/clean_install_confirm"_i18n);
+                                confirmClean->addButton("menus/common/no"_i18n, [confirmClean](brls::View* v2) {
+                                    confirmClean->close();
+                                });
+                                confirmClean->addButton("menus/common/yes"_i18n, [this, confirmClean, relName, url, sizeMB, packName, body, operation](brls::View* v2) {
+                                    confirmClean->close();
+                                    CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, true);
+                                });
+                                confirmClean->setCancelable(true);
+                                confirmClean->open();
+                            });
+                            modeDlg->setCancelable(true);
+                            modeDlg->open();
                         }
                     });
                     this->addView(listItem);
@@ -140,7 +165,7 @@ void AmsTab::CreateGithubPackItems(const std::string& apiUrl, const std::string&
     }
 }
 
-void AmsTab::CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista)
+void AmsTab::CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista, bool cleanInstall)
 {
     brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
     stagedFrame->setTitle(operation);
@@ -151,7 +176,7 @@ void AmsTab::CreateStagedFrames(const std::string& text, const std::string& url,
         stagedFrame->addStage(new ListDownloadConfirmationPage(stagedFrame, DialogType::warning, "menus/main/download_time_warning"_i18n, pack, body, false));
 
     stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, [url]() { util::downloadArchive(url, contentType::ams_cfw); }));
-    stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/extracting"_i18n, []() { util::extractArchive(contentType::ams_cfw); }));
+    stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/extracting"_i18n, [cleanInstall]() { util::extractArchive(contentType::ams_cfw, cleanInstall); }));
     stagedFrame->addStage(new ConfirmPage(stagedFrame, "menus/ams_update/reboot_rcm"_i18n, false, true, erista));
     brls::Application::pushView(stagedFrame);
 }

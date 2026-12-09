@@ -172,7 +172,7 @@ namespace util {
         }
     }
 
-    void extractArchive(contentType type)
+    void extractArchive(contentType type, bool fullClean)
     {
         chdir(ROOT_PATH);
         std::string checkFile;
@@ -188,15 +188,18 @@ namespace util {
             return;
         }
         switch (type) {
-            case contentType::fw:
-                if (std::filesystem::exists(FIRMWARE_PATH)) std::filesystem::remove_all(FIRMWARE_PATH);
+            case contentType::fw: {
+                std::error_code ec;
+                if (std::filesystem::exists(FIRMWARE_PATH, ec)) std::filesystem::remove_all(FIRMWARE_PATH, ec);
                 fs::createTree(FIRMWARE_PATH);
                 extract::extract(fmt::format(FIRMWARE_FILENAME, BASE_FOLDER_NAME), FIRMWARE_PATH);
 
                 //removing firmware temporary zip file.
-                std::filesystem::remove(fmt::format(FW_ZIP_PATH, BASE_FOLDER_NAME));
+                std::filesystem::remove(fmt::format(FW_ZIP_PATH, BASE_FOLDER_NAME), ec);
                 break;
-            case contentType::app:
+            }
+            case contentType::app: {
+                std::error_code ec;
                 extract::extract(fmt::format(APP_FILENAME, BASE_FOLDER_NAME), fmt::format(CONFIG_PATH, BASE_FOLDER_NAME));
                 fs::copyFile(ROMFS_FORWARDER, fmt::format(FORWARDER_PATH, BASE_FOLDER_NAME));
 
@@ -204,47 +207,46 @@ namespace util {
                 createStarFile();
 
                 //removing update temporary zip file.
-                std::filesystem::remove(fmt::format(APP_ZIP_PATH, BASE_FOLDER_NAME));
+                std::filesystem::remove(fmt::format(APP_ZIP_PATH, BASE_FOLDER_NAME), ec);
 
                 createForwarderConfig();
                 envSetNextLoad(fmt::format(FORWARDER_PATH, BASE_FOLDER_NAME).c_str(), fmt::format("\"{}\"", fmt::format(FORWARDER_PATH, BASE_FOLDER_NAME)).c_str());
                 romfsExit();
                 brls::Application::quit();
                 break;
+            }
             case contentType::ams_cfw: {
-                std::filesystem::remove(CLEAN_INSTALL_FLAG);
+                std::error_code ec;
+                std::filesystem::remove(CLEAN_INSTALL_FLAG, ec);
 
                 int overwriteInis = 1;
-                int fullClean = showDialogBoxBlocking("menus/utils/clean_install"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n);
 
-                if (fullClean == 1)
-                {
-                    if (showDialogBoxBlocking("menus/utils/clean_install_confirm"_i18n, "menus/common/no"_i18n, "menus/common/yes"_i18n) == 1)
-                    {
-                        cleanCfwDirectories();
-                    }
-                    else
-                    {
-                        fullClean = 0;
-                    }
+                // Para SwitchPresence-Sys se estiver rodando para evitar arquivo bloqueado em /atmosphere/contents/
+                if (R_SUCCEEDED(pmshellInitialize())) {
+                    pmshellTerminateProgram(0x0100F54013370000ULL);
+                    pmshellExit();
+                    svcSleepThread(200000000ULL);
                 }
 
-                if (fullClean == 0)
+                if (fullClean)
+                {
+                    cleanCfwDirectories();
+                }
+                else
                 {
                     removeSysmodulesFlags(AMS_CONTENTS);
                     removeFileWildCardFromDirectory(ROOT_PATH, "hekate_ctcaer_");
                 }
 
-                // Extrai o novo pacote (Kefir ou Oh! Que Bacan) diretamente na raiz do microSD
+                // Extrai o novo pacote (Kefir, Oh! Que Bacan, HATS ou CNX) diretamente na raiz do microSD
                 extract::extract(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), ROOT_PATH, overwriteInis);
 
                 // Em consoles Mariko/OLED/Lite, garante que /payload.bin esteja atualizado com o novo Hekate
-                if (!isErista() && std::filesystem::exists(UPDATE_BIN_PATH)) {
+                if (!isErista() && std::filesystem::exists(UPDATE_BIN_PATH, ec)) {
                     fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH);
                 }
 
                 // Remove o arquivo zip temporario
-                std::error_code ec;
                 std::filesystem::remove(fmt::format(AMS_ZIP_PATH, BASE_FOLDER_NAME), ec);
                 break;
             }
@@ -254,10 +256,12 @@ namespace util {
             case contentType::modifications:
                 extract::extract(fmt::format(MODIFICATIONS_ZIP_PATH, BASE_FOLDER_NAME), AMS_CONTENTS);
                 break;
-            case contentType::homebrew:
+            case contentType::homebrew: {
+                std::error_code ec;
                 extract::extract(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME), ROOT_PATH, 1);
-                std::filesystem::remove(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME));
+                std::filesystem::remove(fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME), ec);
                 break;
+            }
 
             default:
                 break;
@@ -720,10 +724,13 @@ MY METHODS
 
     void removeFileWildCardFromDirectory(const std::string& directory, const std::string& fileWildCard)
     {
-        for (const auto & e : std::filesystem::directory_iterator(directory))
+        std::error_code ec;
+        if (!std::filesystem::exists(directory, ec)) return;
+        for (const auto& e : std::filesystem::directory_iterator(directory, std::filesystem::directory_options::skip_permission_denied, ec)) {
             if (e.path().string().find(fileWildCard) != std::string::npos) {
-                std::filesystem::remove(e.path());
+                std::filesystem::remove(e.path(), ec);
             }
+        }
     }
 
     bool getGithubJSONBody(std::string url, std::string& packBody)

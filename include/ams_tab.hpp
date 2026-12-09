@@ -11,7 +11,7 @@ private:
     brls::Label* description;
     bool erista;
     bool loaded = false;
-    void CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista);
+    void CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista, bool cleanInstall = false);
     void CreateGithubPackItems(const std::string& apiUrl, const std::string& packName, int maxItems, bool oneZipPerRelease, const std::string& ignoreTag = "");
 
 public:
