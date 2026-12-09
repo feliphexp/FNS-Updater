@@ -54,7 +54,7 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
             }
         }
         else if (this->done) {
-            brls::Application::pushView(new MainFrame());
+            brls::Application::popView();
         }
         else if (this->reboot) {
             if (this->erista) {

@@ -1,6 +1,9 @@
 #include "fns_homebrews_tab.hpp"
 
+#include <switch.h>
+
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <json.hpp>
@@ -158,27 +161,52 @@ void FnsHomebrewsTab::populateHomebrews()
                 fs::createTree("/config/SwitchPresence-OVL/");
                 fs::createTree("/atmosphere/contents/0100F54013370000/flags/");
 
+                // Para o sysmodule automaticamente antes de substituir exefs.nsp (evita arquivo travado!)
+                if (R_SUCCEEDED(pmshellInitialize())) {
+                    pmshellTerminateProgram(0x0100F54013370000ULL);
+                    pmshellExit();
+                    svcSleepThread(250000000ULL);
+                }
+
                 const std::string base = fmt::format(
                     "https://github.com/{}/SwitchPresence-OVL/releases/latest/download/",
                     GITHUB_USER);
 
-                long status = download::downloadFile(base + "SwitchPresence-OVL.ovl",
-                                                     "/switch/.overlays/SwitchPresence-OVL.ovl", OFF);
+                auto downloadSafe = [](const std::string& url, const std::string& finalPath) -> long {
+                    std::string tmpPath = finalPath + ".tmp";
+                    std::remove(tmpPath.c_str());
+                    long code = download::downloadFile(url, tmpPath, OFF);
+                    if (code >= 200 && code < 300) {
+                        std::remove(finalPath.c_str());
+                        if (std::rename(tmpPath.c_str(), finalPath.c_str()) != 0) {
+                            fs::copyFile(tmpPath, finalPath);
+                            std::remove(tmpPath.c_str());
+                        }
+                    }
+                    else {
+                        std::remove(tmpPath.c_str());
+                    }
+                    return code;
+                };
 
-                if (status >= 200 && status < 300) {
-                    status = download::downloadFile(base + "exefs.nsp",
-                                                    "/atmosphere/contents/0100F54013370000/exefs.nsp", OFF);
+                long status = downloadSafe(base + "SwitchPresence-OVL.ovl",
+                                           "/switch/.overlays/SwitchPresence-OVL.ovl");
+
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    status = downloadSafe(base + "exefs.nsp",
+                                          "/atmosphere/contents/0100F54013370000/exefs.nsp");
                 }
-                if (status >= 200 && status < 300) {
-                    download::downloadFile(base + "toolbox.json",
-                                           "/atmosphere/contents/0100F54013370000/toolbox.json", OFF);
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    downloadSafe(base + "toolbox.json",
+                                 "/atmosphere/contents/0100F54013370000/toolbox.json");
                     // Cria boot2.flag para iniciar automaticamente com o Atmosphere
                     std::ofstream bootFlag("/atmosphere/contents/0100F54013370000/flags/boot2.flag", std::ios::binary);
                 }
 
                 std::error_code cfgEc;
-                if (status >= 200 && status < 300 && !std::filesystem::exists("/config/SwitchPresence-OVL/config.ini", cfgEc)) {
-                    download::downloadFile(base + "config.ini", "/config/SwitchPresence-OVL/config.ini", OFF);
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt() &&
+                    !std::filesystem::exists("/config/SwitchPresence-OVL/config.ini", cfgEc)) {
+                    downloadSafe(base + "config.ini", "/config/SwitchPresence-OVL/config.ini");
                 }
 
                 ProgressEvent::instance().setStatusCode(status);
@@ -187,8 +215,8 @@ void FnsHomebrewsTab::populateHomebrews()
         stagedFrame->addStage(new ConfirmPage(
             stagedFrame,
             "SwitchPresence (Sysmodule + Overlay) instalado com sucesso!\n\n"
-            "REINICIE o Switch uma vez para o sysmodule iniciar.\n"
-            "Depois disso ele puxa sua conta do CardsNX sozinho e mostra 'Jogando <Jogo>' no seu perfil do Discord!",
+            "Abra o SwitchPresence-OVL (L + D-Pad Baixo + R3) e clique em 'Sysmodule Agora -> Iniciar'\n"
+            "(ou reinicie o Switch para iniciar automaticamente).",
             true));
 
         brls::Application::pushView(stagedFrame);

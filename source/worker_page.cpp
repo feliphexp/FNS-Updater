@@ -51,20 +51,27 @@ void WorkerPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned hei
     if (this->draw_page) {
         if (!this->workStarted) {
             this->workStarted = true;
+            this->workDone.store(false);
             appletSetMediaPlaybackState(true);
-            appletBeginBlockingHomeButton(0);
             ProgressEvent::instance().reset();
             workerThread = new std::thread(&WorkerPage::doWork, this);
         }
-        else if (ProgressEvent::instance().finished()) {
-            appletEndBlockingHomeButton();
-            appletSetMediaPlaybackState(false);
-            if (ProgressEvent::instance().getStatusCode() > 399) {
-                this->draw_page = false;
-                brls::Application::crash(fmt::format("menus/errors/error_message"_i18n, util::getErrorMessage(ProgressEvent::instance().getStatusCode())));
+        else if (this->workDone.load()) {
+            if (this->workerThread != nullptr) {
+                if (this->workerThread->joinable()) {
+                    this->workerThread->join();
+                }
+                delete this->workerThread;
+                this->workerThread = nullptr;
             }
+            appletSetMediaPlaybackState(false);
+            this->draw_page = false;
+
             if (ProgressEvent::instance().getInterupt()) {
-                brls::Application::pushView(new MainFrame());
+                brls::Application::popView();
+            }
+            else if (ProgressEvent::instance().getStatusCode() > 399) {
+                brls::Application::crash(fmt::format("menus/errors/error_message"_i18n, util::getErrorMessage(ProgressEvent::instance().getStatusCode())));
             }
             else {
                 ProgressEvent::instance().setStatusCode(0);
@@ -107,8 +114,15 @@ void WorkerPage::layout(NVGcontext* vg, brls::Style* style, brls::FontStash* sta
 
 void WorkerPage::doWork()
 {
-    if (this->workerFunc)
-        this->workerFunc();
+    try {
+        if (this->workerFunc)
+            this->workerFunc();
+    }
+    catch (...) {
+        ProgressEvent::instance().setStatusCode(500);
+    }
+    ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+    this->workDone.store(true);
 }
 
 brls::View* WorkerPage::getDefaultFocus()
@@ -118,11 +132,15 @@ brls::View* WorkerPage::getDefaultFocus()
 
 WorkerPage::~WorkerPage()
 {
-    if (this->workStarted && workerThread->joinable()) {
-        this->workerThread->join();
-        if (this->workerThread)
-            delete this->workerThread;
+    if (this->workerThread != nullptr) {
+        ProgressEvent::instance().setInterupt(true);
+        if (this->workerThread->joinable()) {
+            this->workerThread->join();
+        }
+        delete this->workerThread;
+        this->workerThread = nullptr;
     }
+    appletSetMediaPlaybackState(false);
     delete this->icon;
     delete this->progressDisp;
     delete this->label;

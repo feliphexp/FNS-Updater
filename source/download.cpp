@@ -55,8 +55,13 @@ namespace download {
             size_t realsize = size * num_files;
 
             if (realsize + data_struct->offset >= data_struct->data_size) {
-                fwrite(data_struct->data, data_struct->offset, 1, data_struct->out);
-                data_struct->offset = 0;
+                if (data_struct->out) {
+                    fwrite(data_struct->data, data_struct->offset, 1, data_struct->out);
+                    data_struct->offset = 0;
+                }
+                else {
+                    return 0;
+                }
             }
 
             if (data_struct->aes)
@@ -71,6 +76,7 @@ namespace download {
 
         int download_progress(void* p, double dltotal, double dlnow, double ultotal, double ulnow)
         {
+            if (ProgressEvent::instance().getInterupt()) return 1;
             if (dltotal <= 0.0) return 0;
 
             double fractionDownloaded = dlnow / dltotal;
@@ -115,21 +121,27 @@ namespace download {
 
         bool checkSize(CURL* curl, const std::string& url)
         {
-            curl_off_t dl;
+            curl_off_t dl = 0;
             curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
             curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
             curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
             curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
             curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
             curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
-            curl_easy_perform(curl);
-            auto res = curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &dl);
-            if (!res) {
-                s64 freeStorage;
-                if (R_SUCCEEDED(fs::getFreeStorageSD(freeStorage)) && dl * 1.1 > freeStorage) {
-                    return false;
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 6L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+            if (curl_easy_perform(curl) == CURLE_OK) {
+                auto res = curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &dl);
+                if (!res && dl > 0) {
+                    s64 freeStorage;
+                    if (R_SUCCEEDED(fs::getFreeStorageSD(freeStorage)) && dl * 1.1 > freeStorage) {
+                        return false;
+                    }
                 }
             }
+            // Limpa timeouts curtos do HEAD antes do GET
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 0L);
             return true;
         }
 
@@ -290,7 +302,7 @@ namespace download {
         const char* out = output.c_str();
         CURL* curl = curl_easy_init();
         ntwrk_struct_t chunk = {0};
-        long status_code;
+        long status_code = 0;
         time_old = std::chrono::steady_clock::now();
         dlold = 0.0f;
         bool can_download = true;
@@ -307,7 +319,7 @@ namespace download {
         }
 
         if (curl) {
-            FILE* fp = fopen(out, "wb");
+            FILE* fp = (*out != 0) ? fopen(out, "wb") : nullptr;
             if (fp || *out == 0) {
                 chunk.data = static_cast<u_int8_t*>(malloc(_1MiB));
                 chunk.data_size = _1MiB;
@@ -317,41 +329,53 @@ namespace download {
                     can_download = is_mega ? !real_url.empty() : checkSize(curl, url);
                 }
 
-                if (can_download) {
+                if (can_download && chunk.data != nullptr) {
                     curl_easy_setopt(curl, CURLOPT_URL, real_url.c_str());
                     curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
                     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
                     curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
+                    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+                    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+                    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
+                    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
                     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteMemoryCallback);
                     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &chunk);
+                    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+                    curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, download_progress);
 
-                    if (api == OFF) {
-                        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-                        curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, download_progress);
-                    }
-                    curl_easy_perform(curl);
+                    CURLcode perfRes = curl_easy_perform(curl);
                     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status_code);
+                    if (perfRes != CURLE_OK && !ProgressEvent::instance().getInterupt() && status_code < 400) {
+                        status_code = 504;
+                    }
 
-                    if (fp && chunk.offset && can_download)
+                    if (fp && chunk.offset && perfRes == CURLE_OK)
                         fwrite(chunk.data, 1, chunk.offset, fp);
-
-                    curl_easy_cleanup(curl);
-                    ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+                }
+                else if (!can_download) {
+                    status_code = 507;
                 }
             }
+            else {
+                // Arquivo destino bloqueado/em uso ou erro de escrita no SD
+                status_code = 423;
+            }
+            curl_easy_cleanup(curl);
+        }
+        else {
+            status_code = 500;
         }
 
-        fclose(chunk.out);
+        if (chunk.out) {
+            fclose(chunk.out);
+        }
+
         if (!can_download) {
-            brls::Application::crash("menus/errors/insufficient_storage"_i18n);
-            std::this_thread::sleep_for(std::chrono::microseconds(2000000));
-            brls::Application::quit();
             res = {};
         }
-
-        if (*out == 0) {
+        else if (*out == 0 && chunk.data != nullptr) {
             res.assign(chunk.data, chunk.data + chunk.offset);
         }
 
@@ -372,7 +396,7 @@ namespace download {
 /*        const char* out = output.c_str();
         CURL* curl = curl_easy_init();
         ntwrk_struct_t chunk = {0};
-        long status_code;
+        long status_code = 0;
         time_old = std::chrono::steady_clock::now();
         dlold = 0.0f;
         bool can_download = true;
@@ -389,7 +413,7 @@ namespace download {
         }
 
         if (curl) {
-            FILE* fp = fopen(out, "wb");
+            FILE* fp = (*out != 0) ? fopen(out, "wb") : nullptr;
             if (fp || *out == 0) {
                 chunk.data = static_cast<u_int8_t*>(malloc(_1MiB));
                 chunk.data_size = _1MiB;
@@ -399,41 +423,53 @@ namespace download {
                     can_download = is_mega ? !real_url.empty() : checkSize(curl, url);
                 }
 
-                if (can_download) {
+                if (can_download && chunk.data != nullptr) {
                     curl_easy_setopt(curl, CURLOPT_URL, real_url.c_str());
                     curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
                     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
                     curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
+                    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+                    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+                    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
+                    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
                     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteMemoryCallback);
                     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &chunk);
+                    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+                    curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, download_progress);
 
-                    if (api == OFF) {
-                        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-                        curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, download_progress);
-                    }
-                    curl_easy_perform(curl);
+                    CURLcode perfRes = curl_easy_perform(curl);
                     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status_code);
+                    if (perfRes != CURLE_OK && !ProgressEvent::instance().getInterupt() && status_code < 400) {
+                        status_code = 504;
+                    }
 
-                    if (fp && chunk.offset && can_download)
+                    if (fp && chunk.offset && perfRes == CURLE_OK)
                         fwrite(chunk.data, 1, chunk.offset, fp);
-
-                    curl_easy_cleanup(curl);
-                    ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+                }
+                else if (!can_download) {
+                    status_code = 507;
                 }
             }
+            else {
+                // Arquivo destino bloqueado/em uso ou erro de escrita no SD
+                status_code = 423;
+            }
+            curl_easy_cleanup(curl);
+        }
+        else {
+            status_code = 500;
         }
 
-        fclose(chunk.out);
+        if (chunk.out) {
+            fclose(chunk.out);
+        }
+
         if (!can_download) {
-            brls::Application::crash("menus/errors/insufficient_storage"_i18n);
-            std::this_thread::sleep_for(std::chrono::microseconds(2000000));
-            brls::Application::quit();
             res = {};
         }
-
-        if (*out == 0) {
+        else if (*out == 0 && chunk.data != nullptr) {
             res.assign(chunk.data, chunk.data + chunk.offset);
         }
 
@@ -451,16 +487,21 @@ namespace download {
 
         chunk.memory = static_cast<char*>(malloc(1)); /* will be grown as needed by the realloc above */
         chunk.size = 0;                               /* no data at this point */
+        chunk.memory[0] = 0;
 
-        curl_global_init(CURL_GLOBAL_ALL);
         curl_handle = curl_easy_init();
-        curl_easy_setopt(curl_handle, CURLOPT_URL, url);
+        if (!curl_handle) {
+            free(chunk.memory);
+            return "-1";
+        }
+        curl_easy_setopt(curl_handle, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl_handle, CURLOPT_WRITEFUNCTION, WriteMemoryCallback2);
         curl_easy_setopt(curl_handle, CURLOPT_WRITEDATA, (void*)&chunk);
         curl_easy_setopt(curl_handle, CURLOPT_USERAGENT, API_AGENT);
         curl_easy_setopt(curl_handle, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(curl_handle, CURLOPT_CONNECTTIMEOUT, 8L);
         curl_easy_setopt(curl_handle, CURLOPT_TIMEOUT, 15L);
+        curl_easy_setopt(curl_handle, CURLOPT_NOSIGNAL, 1L);
 
         curl_easy_setopt(curl_handle, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_perform(curl_handle);
@@ -471,14 +512,10 @@ namespace download {
         std::regex rgx("<title>.+</title>");
         std::smatch match;
         if (std::regex_search(s, match, rgx)) {
-            //ver = std::stoi(match[0]);
-            //std::cout << match[0].str().substr(match[0].str().find(" ") + 1, 6) << std::endl;
             ver = match[0].str().substr(match[0].str().find(" ") + 1, 5);
         }
         curl_easy_cleanup(curl_handle);
         free(chunk.memory);
-
-        curl_global_cleanup();
 
         return ver;
     }
@@ -488,13 +525,17 @@ namespace download {
         CURL* curl_handle;
         struct MemoryStruct chunk;
         struct curl_slist* list = NULL;
-        long status_code;
+        long status_code = 0;
 
         chunk.memory = static_cast<char*>(malloc(1)); /* will be grown as needed by the realloc above */
         chunk.size = 0;                               /* no data at this point */
+        chunk.memory[0] = 0;
 
-        curl_global_init(CURL_GLOBAL_ALL);
         curl_handle = curl_easy_init();
+        if (!curl_handle) {
+            free(chunk.memory);
+            return 0;
+        }
         curl_easy_setopt(curl_handle, CURLOPT_URL, url.c_str());
         if (!headers.empty()) {
             for (auto& h : headers) {
@@ -512,15 +553,16 @@ namespace download {
         curl_easy_setopt(curl_handle, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(curl_handle, CURLOPT_CONNECTTIMEOUT, 8L);
         curl_easy_setopt(curl_handle, CURLOPT_TIMEOUT, 15L);
+        curl_easy_setopt(curl_handle, CURLOPT_NOSIGNAL, 1L);
 
         curl_easy_setopt(curl_handle, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_perform(curl_handle);
         curl_easy_getinfo(curl_handle, CURLINFO_RESPONSE_CODE, &status_code);
+        if (list) curl_slist_free_all(list);
         curl_easy_cleanup(curl_handle);
         res = std::string(chunk.memory);
         free(chunk.memory);
 
-        curl_global_cleanup();
         return status_code;
     }
 

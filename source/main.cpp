@@ -1,4 +1,5 @@
 #include <switch.h>
+#include <curl/curl.h>
 
 #include <borealis.hpp>
 #include <filesystem>
@@ -81,9 +82,9 @@ int main(int argc, char* argv[])
     plInitialize(PlServiceType_User);
     nsInitialize();
     socketInitializeDefault();
-    nxlinkStdio();
-    pmdmntInitialize();
-    pminfoInitialize();
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+    bool pmdmntOk = R_SUCCEEDED(pmdmntInitialize());
+    bool pminfoOk = R_SUCCEEDED(pminfoInitialize());
     splInitialize();
     romfsInit();
 
@@ -107,8 +108,9 @@ int main(int argc, char* argv[])
 
     romfsExit();
     splExit();
-    pminfoExit();
-    pmdmntExit();
+    if (pminfoOk) pminfoExit();
+    if (pmdmntOk) pmdmntExit();
+    curl_global_cleanup();
     socketExit();
     nsExit();
     setsysExit();

@@ -175,7 +175,18 @@ namespace util {
     void extractArchive(contentType type)
     {
         chdir(ROOT_PATH);
-        crashIfNotArchive(type);
+        std::string checkFile;
+        switch (type) {
+            case contentType::fw:       checkFile = fmt::format(FIRMWARE_FILENAME, BASE_FOLDER_NAME); break;
+            case contentType::app:      checkFile = fmt::format(APP_FILENAME, BASE_FOLDER_NAME); break;
+            case contentType::ams_cfw:  checkFile = fmt::format(AMS_FILENAME, BASE_FOLDER_NAME); break;
+            case contentType::homebrew: checkFile = fmt::format(HOMEBREW_ZIP_PATH, BASE_FOLDER_NAME); break;
+            default: break;
+        }
+        if (!checkFile.empty() && !isArchive(checkFile)) {
+            ProgressEvent::instance().setStatusCode(415);
+            return;
+        }
         switch (type) {
             case contentType::fw:
                 if (std::filesystem::exists(FIRMWARE_PATH)) std::filesystem::remove_all(FIRMWARE_PATH);
@@ -296,6 +307,7 @@ namespace util {
         curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
 
@@ -386,11 +398,23 @@ namespace util {
     {
         std::string res;
         switch (status_code) {
+            case 415:
+                res = "415: Arquivo baixado inválido ou corrompido (não é ZIP)";
+                break;
+            case 423:
+                res = "423: Arquivo bloqueado/em uso no microSD (pare o sysmodule ou tente novamente)";
+                break;
             case 500:
                 res = fmt::format("{0:}: Internal Server Error", status_code);
                 break;
             case 503:
                 res = fmt::format("{0:}: Service Temporarily Unavailable", status_code);
+                break;
+            case 504:
+                res = "504: Tempo esgotado / falha na conexão Wi-Fi";
+                break;
+            case 507:
+                res = "507: Espaço livre insuficiente no cartão microSD";
                 break;
             default:
                 res = fmt::format("error: {0:}", status_code);

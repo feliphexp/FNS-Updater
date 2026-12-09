@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <borealis.hpp>
 #include <thread>
 
@@ -16,8 +17,9 @@ private:
     int progressValue = 0;
     bool workStarted = false;
     bool draw_page = true;
+    std::atomic<bool> workDone{false};
     brls::Image* icon = nullptr;
-    std::thread* workerThread;
+    std::thread* workerThread = nullptr;
     worker_func_t workerFunc;
 
 public:
