@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "fs.hpp"
@@ -26,21 +27,25 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
             std::error_code ec;
             auto tmpSize = std::filesystem::file_size(tmpPath, ec);
 
-            if (!ec && tmpSize > 1000000) {
-                // Libera o lock do romfs no .nro atual
-                romfsExit();
+            if (!ec && tmpSize > 500000) {
+                // Usa app-forwarder.nro embutido no romfs para trocar o .nro apos encerrar o app (zero lock!)
+                const std::string cfgDir = "/config/fns-updater/";
+                const std::string fwdPath = cfgDir + "app-forwarder.nro";
+                const std::string confPath = cfgDir + "update.conf";
 
-                // Tenta std::remove + std::rename (mais confiavel que std::filesystem::rename no libnx)
-                std::remove(nroPath.c_str());
-                if (std::rename(tmpPath.c_str(), nroPath.c_str()) != 0) {
-                    // Fallback: copia byte a byte para cima do .nro atual
-                    fs::copyFile(tmpPath, nroPath);
-                    std::remove(tmpPath.c_str());
+                fs::createTree(cfgDir);
+                fs::copyFile(ROMFS_FORWARDER, fwdPath);
+
+                std::ofstream conf(confPath, std::ofstream::out | std::ofstream::trunc);
+                if (conf.is_open()) {
+                    conf << "SRC=" << tmpPath << "\n";
+                    conf << "DST=" << nroPath << "\n";
+                    conf.close();
                 }
 
-                std::string sdmcPath = (nroPath.rfind("sdmc:", 0) == 0) ? nroPath : ("sdmc:" + nroPath);
-                std::string arg = "\"" + sdmcPath + "\"";
-                envSetNextLoad(sdmcPath.c_str(), arg.c_str());
+                std::string sdmcFwd = "sdmc:" + fwdPath;
+                std::string arg = "\"" + sdmcFwd + "\"";
+                envSetNextLoad(sdmcFwd.c_str(), arg.c_str());
                 brls::Application::quit();
             }
             else {

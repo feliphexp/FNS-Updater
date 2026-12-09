@@ -1,79 +1,65 @@
+#include <cstdio>
 #include <filesystem>
-#include <string>
 #include <fstream>
+#include <string>
 
 #include <switch.h>
 
-int removeDir(const char* path)
-{
-    Result ret = 0;
-    FsFileSystem *fs = fsdevGetDeviceFileSystem("sdmc");
-    if (R_FAILED(ret = fsFsDeleteDirectoryRecursively(fs, path))) {
-        return ret;
-    }
-    return 0;
-}
-
-std::string readConfFile(const std::string& section)
-{
-    std::ifstream file("forwarder.conf");
-    std::string line;
-
-    if (file.is_open())
+namespace {
+    std::string readKey(const std::string& path, const std::string& key)
     {
-        size_t pos_char;
+        std::ifstream file(path);
+        std::string line;
+        std::string prefix = key + "=";
         while (std::getline(file, line)) {
-            if ((pos_char = line.find(section + "=", 0)) != std::string::npos)
-            {
-                line = line.substr((pos_char + section.size() + 1), line.size() - (section.size() + 1));
-                break;
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.rfind(prefix, 0) == 0) {
+                return line.substr(prefix.size());
             }
-            else
-                line = "";
         }
-        file.close();
+        return "";
     }
-    return line;
-}
 
-void writeLog(std::string line)
-{
-    std::ofstream logFile;
-    logFile.open("LOG_FORWARDAR.txt", std::ofstream::out | std::ofstream::app);
-    if (logFile.is_open()) {
-        logFile << line << std::endl;
+    bool copyFileRaw(const std::string& from, const std::string& to)
+    {
+        std::ifstream src(from, std::ios::binary);
+        std::ofstream dst(to, std::ios::binary | std::ios::trunc);
+        if (!src.good() || !dst.good()) return false;
+        dst << src.rdbuf();
+        dst.flush();
+        return dst.good();
     }
-    logFile.close();
-}
+}  // namespace
 
 int main(int argc, char* argv[])
 {
-    std::string PATH           = readConfFile("PATH");
-    std::string FULL_PATH      = readConfFile("FULL_PATH");
-    std::string CONFIG_PATH    = readConfFile("CONFIG_PATH");
-    std::string PREFIX         = readConfFile("PREFIX");
-    std::string FORWARDER_PATH = readConfFile("FORWARDER_PATH");
-    std::string CONFIG_SWITCH  = readConfFile("CONFIG_SWITCH");
-    std::string HIDDEN_FILE    = readConfFile("HIDDEN_FILE");
+    const std::string confPath = "/config/fns-updater/update.conf";
+    std::string src = readKey(confPath, "SRC");
+    std::string dst = readKey(confPath, "DST");
 
-    std::filesystem::create_directory(PATH.c_str());
-    for (const auto & entry : std::filesystem::directory_iterator(PATH.c_str())){
-        if(entry.path().string().find(PREFIX.c_str()) != std::string::npos) {
-            std::filesystem::remove(entry.path().string());
-            std::filesystem::remove(entry.path().string() + ".star");
+    if (dst.empty()) {
+        dst = "/switch/FNS-Updater/FNS-Updater.nro";
+    }
+
+    std::error_code ec;
+    if (!src.empty() && std::filesystem::exists(src, ec)) {
+        auto sz = std::filesystem::file_size(src, ec);
+        if (!ec && sz > 500000) {
+            // FNS-Updater ja foi encerrado: zero lock no arquivo de destino!
+            std::remove(dst.c_str());
+            if (std::rename(src.c_str(), dst.c_str()) != 0) {
+                if (copyFileRaw(src, dst)) {
+                    std::remove(src.c_str());
+                }
+            }
         }
     }
-    std::filesystem::remove(HIDDEN_FILE.c_str());
 
-    std::filesystem::remove("forwarder.conf");
+    std::remove(confPath.c_str());
+    std::remove("/config/fns-updater/app-forwarder.nro");
 
-    if(std::filesystem::exists(CONFIG_PATH.c_str())){
-        std::filesystem::create_directory(PATH.c_str());
-        std::filesystem::remove(FULL_PATH.c_str());
-        std::filesystem::rename(CONFIG_PATH.c_str(), FULL_PATH.c_str());
-        removeDir(CONFIG_SWITCH.c_str());
-    }
-    std::filesystem::remove(FORWARDER_PATH.c_str());
-    envSetNextLoad(FULL_PATH.c_str(), ("\"" + std::string(FULL_PATH.c_str()) + "\"").c_str());
+    std::string sdmcDst = (dst.rfind("sdmc:", 0) == 0) ? dst : ("sdmc:" + dst);
+    std::string arg = "\"" + sdmcDst + "\"";
+    envSetNextLoad(sdmcDst.c_str(), arg.c_str());
     return 0;
 }
