@@ -1,4 +1,5 @@
 #include "fns_theme.hpp"
+#include "version.hpp"
 
 #include "constants.hpp"
 
@@ -233,7 +234,7 @@ void FnsHeroCard::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned he
 
     nvgFontSize(vg, 18.0f);
     nvgFillColor(vg, nvgRGB(216, 180, 254));
-    std::string subtitle = std::string("Criado por ") + BRAND_FULL_NAME + "  •  v" + APP_VERSION;
+    std::string subtitle = std::string("Criado por ") + BRAND_FULL_NAME + "  •  v" + FNS_APP_VERSION;
     nvgText(vg, textX, fy + 68.0f, subtitle.c_str(), nullptr);
 
     nvgFontSize(vg, 16.0f);
@@ -373,7 +374,7 @@ void FnsUnifiedDashboard::draw(NVGcontext* vg, int x, int y, unsigned width, uns
     nvgText(vg, badgeX + badgeW * 0.5f, badgeY + badgeH * 0.5f, creatorBadge.c_str(), nullptr);
 
     // Pill de versao logo abaixo do badge do criador
-    std::string verText = std::string("v") + APP_VERSION + " • github.com/feliphexp";
+    std::string verText = std::string("v") + FNS_APP_VERSION + " • github.com/feliphexp";
     nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
     nvgFontSize(vg, 13.0f);
     nvgFillColor(vg, nvgRGB(216, 180, 254));

@@ -180,6 +180,14 @@ void AmsTab::CreateStagedFrames(const std::string& text, const std::string& url,
 
     stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/downloading"_i18n, [url]() { util::downloadArchive(url, contentType::ams_cfw); }));
     stagedFrame->addStage(new WorkerPage(stagedFrame, "menus/common/extracting"_i18n, [cleanInstall]() { util::extractArchive(contentType::ams_cfw, cleanInstall); }));
-    stagedFrame->addStage(new ConfirmPage(stagedFrame, "menus/ams_update/reboot_rcm"_i18n, false, true, erista));
+    stagedFrame->addStage(new ConfirmPage(
+        stagedFrame,
+        fmt::format(
+            "{} instalado e verificado (CRC32 OK) com sucesso!\n\n"
+            "• atmosphere/package3 e bootloader verificados\n"
+            "• Backup automático do pacote anterior salvo em /_fns_backup_cfw/\n\n"
+            "Pressione 'Continuar' para reiniciar o console no novo pacote.",
+            pack),
+        false, true, erista));
     brls::Application::pushView(stagedFrame);
 }

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
+#include <string>
 
 class ProgressEvent
 {
@@ -13,6 +15,9 @@ private:
     std::atomic<double> _speed{0.0};
     std::atomic<long> _status_code{0};
     std::atomic<bool> _interupt{false};
+    std::mutex _textMutex;
+    std::string _phaseText;
+    std::string _errorDetail;
 
 public:
     ProgressEvent(const ProgressEvent&) = delete;
@@ -35,9 +40,12 @@ public:
         _speed.store(0.0);
         _status_code.store(0);
         _interupt.store(false);
+        std::lock_guard<std::mutex> lock(_textMutex);
+        _phaseText.clear();
+        _errorDetail.clear();
     }
 
-    inline void setTotalSteps(int steps) { _max.store(steps); }
+    inline void setTotalSteps(int steps) { _max.store(steps > 0 ? steps : 1); }
     inline void setTotalCount(double total) { _total.store(total); }
     inline void setSpeed(double speed) { _speed.store(speed); }
     inline void setStep(int step) { _current.store(step); }
@@ -53,4 +61,28 @@ public:
     inline long getStatusCode() { return _status_code.load(); }
     inline void setInterupt(bool interupt) { _interupt.store(interupt); }
     inline bool getInterupt() { return _interupt.load(); }
+
+    void setPhaseText(const std::string& text)
+    {
+        std::lock_guard<std::mutex> lock(_textMutex);
+        _phaseText = text;
+    }
+
+    std::string getPhaseText()
+    {
+        std::lock_guard<std::mutex> lock(_textMutex);
+        return _phaseText;
+    }
+
+    void setErrorDetail(const std::string& detail)
+    {
+        std::lock_guard<std::mutex> lock(_textMutex);
+        _errorDetail = detail;
+    }
+
+    std::string getErrorDetail()
+    {
+        std::lock_guard<std::mutex> lock(_textMutex);
+        return _errorDetail;
+    }
 };

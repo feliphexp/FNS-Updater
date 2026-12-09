@@ -14,6 +14,7 @@ private:
     brls::Button* button;
     brls::Label* label;
     std::string text;
+    std::string lastLabelText;
     int progressValue = 0;
     bool workStarted = false;
     bool draw_page = true;

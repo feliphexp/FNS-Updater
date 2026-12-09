@@ -1,7 +1,5 @@
 #include "extract.hpp"
 
-#include <unzip.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -20,6 +18,7 @@
 #include "fs.hpp"
 #include "main_frame.hpp"
 #include "progress_event.hpp"
+#include "safe_zip.hpp"
 #include "utils.hpp"
 
 namespace i18n = brls::i18n;
@@ -28,183 +27,110 @@ using namespace i18n::literals;
 namespace extract {
 
     namespace {
-        constexpr size_t EXTRACT_BUF_SIZE = 256 * 1024;  // 256 KB buffer para extracao rapida no microSD
-
-        std::string normalizePath(std::string base, const std::string& rel)
+        safezip::ExtractCallbacks makeSwitchCallbacks()
         {
-            if (base.empty()) base = "/";
-            if (base.back() != '/') base.push_back('/');
-            std::string cleanRel = rel;
-            std::replace(cleanRel.begin(), cleanRel.end(), '\\', '/');
-            while (!cleanRel.empty() && cleanRel.front() == '/') {
-                cleanRel.erase(cleanRel.begin());
-            }
-            return base + cleanRel;
-        }
-
-        bool extractCurrentZipFileToDisk(unzFile zf, const std::string& destPath, std::vector<char>& ioBuf)
-        {
-            size_t slash = destPath.find_last_of('/');
-            if (slash != std::string::npos && slash > 0) {
-                fs::createTree(destPath.substr(0, slash + 1));
-            }
-
-            if (unzOpenCurrentFile(zf) != UNZ_OK) {
-                return false;
-            }
-
-            FILE* fp = fopen(destPath.c_str(), "wb");
-            if (!fp) {
-                // Tenta remover se o arquivo antigo estiver somente leitura
-                std::remove(destPath.c_str());
-                fp = fopen(destPath.c_str(), "wb");
-            }
-
-            if (!fp) {
-                unzCloseCurrentFile(zf);
-                return false;
-            }
-
-            bool ok = true;
-            while (true) {
-                if (ProgressEvent::instance().getInterupt()) {
-                    ok = false;
-                    break;
+            safezip::ExtractCallbacks cb;
+            cb.onProgress = [](int current, int total, const std::string& phase) {
+                ProgressEvent::instance().setTotalCount(0);
+                ProgressEvent::instance().setTotalSteps(total > 0 ? total : 1);
+                ProgressEvent::instance().setStep(current);
+                if (!phase.empty()) {
+                    ProgressEvent::instance().setPhaseText(phase);
                 }
-                int bytesRead = unzReadCurrentFile(zf, ioBuf.data(), static_cast<unsigned int>(ioBuf.size()));
-                if (bytesRead < 0) {
-                    ok = false;
-                    break;
-                }
-                if (bytesRead == 0) {
-                    break;
-                }
-                if (fwrite(ioBuf.data(), 1, static_cast<size_t>(bytesRead), fp) != static_cast<size_t>(bytesRead)) {
-                    ok = false;
-                    break;
-                }
-            }
-
-            fclose(fp);
-            unzCloseCurrentFile(zf);
-            return ok;
+            };
+            cb.shouldCancel = []() -> bool {
+                return ProgressEvent::instance().getInterupt();
+            };
+            cb.onYield = []() {
+                svcSleepThread(500000ULL);  // 0.5 ms yield: mantem UI Borealis e botoes 100% responsivos
+            };
+            return cb;
         }
     }  // namespace
+
+    void installCfwPack(const std::string& zipPath, bool fullClean, bool isErista)
+    {
+        s64 freeStorage = 0;
+        uint64_t freeBytes = 0;
+        if (R_SUCCEEDED(fs::getFreeStorageSD(freeStorage)) && freeStorage > 0) {
+            freeBytes = static_cast<uint64_t>(freeStorage);
+        }
+
+        const std::string stagingDir = fmt::format(CONFIG_PATH, BASE_FOLDER_NAME) + "staging";
+        const std::string backupDir  = "/_fns_backup_cfw";
+        const std::string logPath    = fmt::format(CONFIG_PATH, BASE_FOLDER_NAME) + "last_update.log";
+
+        auto cb = makeSwitchCallbacks();
+        safezip::ExtractResult res = safezip::installCfwPackSafely(
+            zipPath,
+            ROOT_PATH,
+            stagingDir,
+            backupDir,
+            util::getCurrentNroPath(),
+            fullClean,
+            isErista,
+            freeBytes,
+            cb,
+            logPath);
+
+        if (!res.success && !res.cancelled) {
+            if (!res.errorMessage.empty()) {
+                ProgressEvent::instance().setErrorDetail(res.errorMessage);
+            }
+            ProgressEvent::instance().setStatusCode(res.httpLikeError > 0 ? res.httpLikeError : 500);
+        }
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+    }
 
     void extract(const std::string& filename, const std::string& workingPath, int overwriteInis, std::function<void()> func)
     {
         (void)func;
-        std::error_code ec;
-        if (!std::filesystem::exists(workingPath, ec)) {
-            fs::createTree(workingPath);
-        }
-        chdir(workingPath.c_str());
-
-        unzFile zf = unzOpen64(filename.c_str());
-        if (!zf) {
-            ProgressEvent::instance().setStatusCode(415);
-            ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
-            return;
-        }
-
-        unz_global_info64 gi{};
-        int totalEntries = 1;
-        if (unzGetGlobalInfo64(zf, &gi) == UNZ_OK && gi.number_entry > 0) {
-            totalEntries = static_cast<int>(gi.number_entry);
-        }
-
-        // Checa espaco livre percorrendo rapidamente o diretorio central (O(N), instantaneo)
-        s64 uncompressedSize = 0;
-        if (unzGoToFirstFile(zf) == UNZ_OK) {
-            do {
-                unz_file_info64 fi{};
-                if (unzGetCurrentFileInfo64(zf, &fi, nullptr, 0, nullptr, 0, nullptr, 0) == UNZ_OK) {
-                    uncompressedSize += static_cast<s64>(fi.uncompressed_size);
-                }
-            } while (unzGoToNextFile(zf) == UNZ_OK);
-        }
-
-        s64 freeStorage = 0;
-        if (R_SUCCEEDED(fs::getFreeStorageSD(freeStorage)) && uncompressedSize > 0 && uncompressedSize * 1.1 > freeStorage) {
-            unzClose(zf);
-            ProgressEvent::instance().setStatusCode(507);
-            ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
-            return;
-        }
-
-        ProgressEvent::instance().setTotalCount(0);
-        ProgressEvent::instance().setTotalSteps(totalEntries);
-        ProgressEvent::instance().setStep(0);
+        safezip::makeDirs(workingPath);
 
         std::set<std::string> ignoreList = fs::readLineByLine(fmt::format(FILES_IGNORE, BASE_FOLDER_NAME));
-        std::vector<char> ioBuf(EXTRACT_BUF_SIZE);
-        char nameBuf[512];
+        auto cb = makeSwitchCallbacks();
 
-        if (unzGoToFirstFile(zf) == UNZ_OK) {
-            do {
-                if (ProgressEvent::instance().getInterupt()) {
-                    break;
-                }
+        std::string selfNorm = util::getCurrentNroPath();
+        while (!selfNorm.empty() && selfNorm.front() == '/') selfNorm.erase(selfNorm.begin());
 
-                unz_file_info64 fi{};
-                memset(nameBuf, 0, sizeof(nameBuf));
-                if (unzGetCurrentFileInfo64(zf, &fi, nameBuf, sizeof(nameBuf) - 1, nullptr, 0, nullptr, 0) != UNZ_OK) {
-                    ProgressEvent::instance().incrementStep(1);
-                    continue;
-                }
+        auto filter = [&](const safezip::ZipEntryMeta& entry) -> bool {
+            if (entry.isDirectory) return true;
+            std::string lower = util::lowerCase(entry.name);
 
-                std::string entryName(nameBuf);
-                std::replace(entryName.begin(), entryName.end(), '\\', '/');
-                if (entryName.empty()) {
-                    ProgressEvent::instance().incrementStep(1);
-                    continue;
-                }
+            // Nunca sobrescreve o proprio FNS-Updater em execucao
+            if (workingPath == "/" && lower == util::lowerCase(selfNorm)) return false;
 
-                // Entrada de diretorio: apenas cria a pasta
-                if (entryName.back() == '/') {
-                    fs::createTree(normalizePath(workingPath, entryName));
-                    ProgressEvent::instance().incrementStep(1);
-                    continue;
-                }
+            if (workingPath == "/" &&
+                (lower == "switch/tinfoil/credentials.json" ||
+                 lower == "switch/tinfoil/gdrive.token" ||
+                 lower == "switch/tinfoil/locations.conf" ||
+                 lower == "switch/tinfoil/options.json" ||
+                 lower.find("switch/tinfoil/themes") != std::string::npos)) {
+                return false;
+            }
 
-                std::string destPath = normalizePath(workingPath, entryName);
-                bool isIni = (entryName.size() >= 4 && entryName.substr(entryName.size() - 4) == ".ini");
-                bool isIgnored = (std::find_if(ignoreList.begin(), ignoreList.end(), [&entryName](const std::string& ignored) {
-                    if (ignored.empty()) return false;
-                    size_t pos = ("/" + entryName).find(ignored);
-                    return (pos == 0 || pos == 1);
-                }) != ignoreList.end());
+            bool isIni = (lower.size() >= 4 && lower.substr(lower.size() - 4) == ".ini");
+            bool isIgnored = (std::find_if(ignoreList.begin(), ignoreList.end(), [&entry](const std::string& ignored) {
+                if (ignored.empty()) return false;
+                size_t pos = ("/" + entry.name).find(ignored);
+                return (pos == 0 || pos == 1);
+            }) != ignoreList.end());
 
-                if ((overwriteInis == 0 && isIni) || isIgnored) {
-                    if (!std::filesystem::exists(destPath, ec)) {
-                        extractCurrentZipFileToDisk(zf, destPath, ioBuf);
-                    }
-                }
-                else if (entryName == "atmosphere/stratosphere.romfs" || entryName == "atmosphere/package3") {
-                    // Extrai diretamente no caminho oficial (sem .apg legado do CNX) para evitar 'Incorrect fusee version!'
-                    std::filesystem::remove(destPath, ec);
-                    extractCurrentZipFileToDisk(zf, destPath, ioBuf);
-                }
-                else if ((workingPath == "/") &&
-                         (entryName == "switch/tinfoil/credentials.json" ||
-                          entryName == "switch/tinfoil/gdrive.token" ||
-                          entryName == "switch/tinfoil/locations.conf" ||
-                          entryName == "switch/tinfoil/options.json" ||
-                          entryName.find("switch/tinfoil/themes") != std::string::npos)) {
-                    // Preserva credenciais/temas do Tinfoil
-                }
-                else {
-                    extractCurrentZipFileToDisk(zf, destPath, ioBuf);
-                    if (entryName.rfind("hekate_ctcaer", 0) == 0) {
-                        fs::copyFile(destPath, UPDATE_BIN_PATH);
-                    }
-                }
+            if ((overwriteInis == 0 && isIni) || isIgnored) {
+                std::error_code ec;
+                std::string dest = (workingPath == "/") ? ("/" + entry.name) : (workingPath + "/" + entry.name);
+                if (std::filesystem::exists(dest, ec)) return false;
+            }
+            return true;
+        };
 
-                ProgressEvent::instance().incrementStep(1);
-            } while (unzGoToNextFile(zf) == UNZ_OK);
+        safezip::ExtractResult res = safezip::extractZipVerified(filename, workingPath, cb, filter);
+        if (!res.success && !res.cancelled) {
+            if (!res.errorMessage.empty()) {
+                ProgressEvent::instance().setErrorDetail(res.errorMessage);
+            }
+            ProgressEvent::instance().setStatusCode(res.httpLikeError > 0 ? res.httpLikeError : 500);
         }
-
-        unzClose(zf);
         ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
     }
 
@@ -311,74 +237,21 @@ namespace extract {
             }
         }
 
-        std::error_code ec;
-        if (!std::filesystem::exists(AMS_PATH, ec)) {
-            fs::createTree(AMS_PATH);
-        }
-        chdir(AMS_PATH);
+        safezip::makeDirs(AMS_PATH);
+        auto cb = makeSwitchCallbacks();
 
-        unzFile zf = unzOpen64(filename.c_str());
-        if (!zf) {
-            ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
-            return 0;
-        }
+        auto filter = [&](const safezip::ZipEntryMeta& entry) -> bool {
+            if (entry.isDirectory) return false;
+            if (!onlyInstalled) return true;
+            if (entry.name.size() >= 25 && entry.name.rfind("contents/", 0) == 0) {
+                std::string tid = util::upperCase(entry.name.substr(9, 16));
+                return installedSet.find(tid) != installedSet.end();
+            }
+            return false;
+        };
 
-        unz_global_info64 gi{};
-        int totalEntries = 1;
-        if (unzGetGlobalInfo64(zf, &gi) == UNZ_OK && gi.number_entry > 0) {
-            totalEntries = static_cast<int>(gi.number_entry);
-        }
-
-        ProgressEvent::instance().setTotalCount(0);
-        ProgressEvent::instance().setTotalSteps(totalEntries);
-        ProgressEvent::instance().setStep(0);
-
-        std::vector<char> ioBuf(EXTRACT_BUF_SIZE);
-        char nameBuf[512];
-        int extractedCount = 0;
-
-        if (unzGoToFirstFile(zf) == UNZ_OK) {
-            do {
-                if (ProgressEvent::instance().getInterupt()) {
-                    break;
-                }
-
-                unz_file_info64 fi{};
-                memset(nameBuf, 0, sizeof(nameBuf));
-                if (unzGetCurrentFileInfo64(zf, &fi, nameBuf, sizeof(nameBuf) - 1, nullptr, 0, nullptr, 0) != UNZ_OK) {
-                    ProgressEvent::instance().incrementStep(1);
-                    continue;
-                }
-
-                std::string entryName(nameBuf);
-                std::replace(entryName.begin(), entryName.end(), '\\', '/');
-                if (entryName.empty() || entryName.back() == '/') {
-                    ProgressEvent::instance().incrementStep(1);
-                    continue;
-                }
-
-                bool shouldExtract = !onlyInstalled;
-                if (onlyInstalled && entryName.size() >= 25 && entryName.rfind("contents/", 0) == 0) {
-                    std::string tid = util::upperCase(entryName.substr(9, 16));
-                    if (installedSet.find(tid) != installedSet.end()) {
-                        shouldExtract = true;
-                    }
-                }
-
-                if (shouldExtract) {
-                    std::string destPath = normalizePath(AMS_PATH, entryName);
-                    if (extractCurrentZipFileToDisk(zf, destPath, ioBuf)) {
-                        if (entryName.size() > 4 && entryName.substr(entryName.size() - 4) == ".txt") {
-                            extractedCount++;
-                        }
-                    }
-                }
-                ProgressEvent::instance().incrementStep(1);
-            } while (unzGoToNextFile(zf) == UNZ_OK);
-        }
-
-        unzClose(zf);
+        safezip::ExtractResult res = safezip::extractZipVerified(filename, AMS_PATH, cb, filter);
         ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
-        return extractedCount;
+        return res.filesExtracted;
     }
 }  // namespace extract

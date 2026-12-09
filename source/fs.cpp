@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "constants.hpp"
+#include "safe_zip.hpp"
 
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
@@ -54,28 +55,12 @@ namespace fs {
 
     bool copyFile(const std::string& from, const std::string& to)
     {
-        std::ifstream src(from, std::ios::binary);
-        std::ofstream dst(to, std::ios::binary);
-
-        if (src.good() && dst.good()) {
-            dst << src.rdbuf();
-            return true;
-        }
-        return false;
+        return safezip::copyFileBuffered(from, to);
     }
 
     void createTree(std::string path)
     {
-        std::string delimiter = "/";
-        size_t pos = 0;
-        std::string token;
-        std::string directories("");
-        while ((pos = path.find(delimiter)) != std::string::npos) {
-            token = path.substr(0, pos);
-            directories += token + "/";
-            std::filesystem::create_directory(directories);
-            path.erase(0, pos + delimiter.length());
-        }
+        safezip::makeDirs(path);
     }
 
     std::string copyFiles(const std::string& path)

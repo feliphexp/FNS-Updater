@@ -79,15 +79,35 @@ void WorkerPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned hei
             }
         }
         else {
-            int step = ProgressEvent::instance().getStep();
-            int maxStep = ProgressEvent::instance().getMax();
+            int maxStep = std::max(1, ProgressEvent::instance().getMax());
+            int step = std::min(std::max(0, ProgressEvent::instance().getStep()), maxStep);
             this->progressDisp->setProgress(step, maxStep);
             this->progressDisp->frame(ctx);
-            if (ProgressEvent::instance().getTotal()) {
-                this->label->setText(fmt::format("{0} ({1:.1f} MB de {2:.1f} MB - {3:.1f} MB/s)", text, ProgressEvent::instance().getNow() / 0x100000, ProgressEvent::instance().getTotal() / 0x100000, ProgressEvent::instance().getSpeed() / 0x100000));
+
+            std::string newLabel = text;
+            std::string phase = ProgressEvent::instance().getPhaseText();
+            if (ProgressEvent::instance().getTotal() > 0.0) {
+                newLabel = fmt::format("{0} ({1:.1f} MB de {2:.1f} MB - {3:.1f} MB/s)",
+                    phase.empty() ? text : phase,
+                    ProgressEvent::instance().getNow() / 0x100000,
+                    ProgressEvent::instance().getTotal() / 0x100000,
+                    ProgressEvent::instance().getSpeed() / 0x100000);
+            }
+            else if (!phase.empty()) {
+                if (maxStep > 1 && step > 0) {
+                    newLabel = fmt::format("{0} ({1} / {2})", phase, step, maxStep);
+                }
+                else {
+                    newLabel = phase;
+                }
             }
             else if (maxStep > 1 && step > 0) {
-                this->label->setText(fmt::format("{0} ({1} / {2})", text, step, maxStep));
+                newLabel = fmt::format("{0} ({1} / {2})", text, step, maxStep);
+            }
+
+            if (newLabel != this->lastLabelText) {
+                this->lastLabelText = newLabel;
+                this->label->setText(newLabel);
             }
             this->label->frame(ctx);
         }

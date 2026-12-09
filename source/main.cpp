@@ -14,6 +14,7 @@
 #include "MOTD_page.hpp"
 #include "fns_theme.hpp"
 #include "utils.hpp"
+#include "version.hpp"
 
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
@@ -22,7 +23,7 @@ CFW CurrentCfw::running_cfw;
 
 void showScreen(const bool& existHiddenFile)
 {
-    std::string sTmp = APP_VERSION;
+    std::string sTmp = FNS_APP_VERSION;
     bool beta = (sTmp.find("b") != std::string::npos);
 
     bool bAlwaysShowMOTD, bWasMOTDDisplayed;

@@ -13,6 +13,7 @@
 #include "worker_page.hpp"
 #include "download.hpp"
 #include "progress_event.hpp"
+#include "version.hpp"
 
 #include <chrono>
 #include <memory>
@@ -22,7 +23,7 @@ using namespace i18n::literals;
 using json = nlohmann::json;
 
 namespace {
-    constexpr const char AppVersion[] = APP_VERSION;
+    constexpr const char AppVersion[] = FNS_APP_VERSION;
 }
 
 ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
@@ -271,7 +272,7 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
         brls::ListItem* test = new brls::ListItem("\uE150 Versão?");
         test->getClickEvent()->subscribe([](brls::View* view) {
 
-			std::string src = APP_VERSION;
+			std::string src = FNS_APP_VERSION;
             std::string trg = "";
 
 			for (char c : src) {

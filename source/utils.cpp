@@ -218,36 +218,8 @@ namespace util {
             case contentType::ams_cfw: {
                 std::error_code ec;
                 std::filesystem::remove(CLEAN_INSTALL_FLAG, ec);
-
-                int overwriteInis = 1;
-
-                // Para SwitchPresence-Sys se estiver rodando para evitar arquivo bloqueado em /atmosphere/contents/
-                if (R_SUCCEEDED(pmshellInitialize())) {
-                    pmshellTerminateProgram(0x0100F54013370000ULL);
-                    pmshellExit();
-                    svcSleepThread(200000000ULL);
-                }
-
-                if (fullClean)
-                {
-                    cleanCfwDirectories();
-                }
-                else
-                {
-                    removeSysmodulesFlags(AMS_CONTENTS);
-                    removeFileWildCardFromDirectory(ROOT_PATH, "hekate_ctcaer_");
-                }
-
-                // Extrai o novo pacote (Kefir, Oh! Que Bacan, HATS ou CNX) diretamente na raiz do microSD
-                extract::extract(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), ROOT_PATH, overwriteInis);
-
-                // Em consoles Mariko/OLED/Lite, garante que /payload.bin esteja atualizado com o novo Hekate
-                if (!isErista() && std::filesystem::exists(UPDATE_BIN_PATH, ec)) {
-                    fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH);
-                }
-
-                // Remove o arquivo zip temporario
-                std::filesystem::remove(fmt::format(AMS_ZIP_PATH, BASE_FOLDER_NAME), ec);
+                // Fluxo 100% seguro com staging isolado + verificacao CRC32 + backup O(1) em /_fns_backup_cfw/
+                extract::installCfwPack(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), fullClean, isErista());
                 break;
             }
             case contentType::translations:
@@ -400,19 +372,20 @@ namespace util {
 
     std::string getErrorMessage(long status_code)
     {
+        std::string detail = ProgressEvent::instance().getErrorDetail();
         std::string res;
         switch (status_code) {
             case 415:
-                res = "415: Arquivo baixado inválido ou corrompido (não é ZIP)";
+                res = "415: Arquivo baixado inválido ou corrompido (CRC32/ZIP)";
                 break;
             case 423:
-                res = "423: Arquivo bloqueado/em uso no microSD (pare o sysmodule ou tente novamente)";
+                res = "423: Arquivo bloqueado/em uso no microSD";
                 break;
             case 500:
-                res = fmt::format("{0:}: Internal Server Error", status_code);
+                res = fmt::format("{0:}: Erro interno", status_code);
                 break;
             case 503:
-                res = fmt::format("{0:}: Service Temporarily Unavailable", status_code);
+                res = fmt::format("{0:}: Serviço temporariamente indisponível", status_code);
                 break;
             case 504:
                 res = "504: Tempo esgotado / falha na conexão Wi-Fi";
@@ -421,8 +394,11 @@ namespace util {
                 res = "507: Espaço livre insuficiente no cartão microSD";
                 break;
             default:
-                res = fmt::format("error: {0:}", status_code);
+                res = fmt::format("Erro: {0:}", status_code);
                 break;
+        }
+        if (!detail.empty()) {
+            res += "\n\n" + detail;
         }
         return res;
     }

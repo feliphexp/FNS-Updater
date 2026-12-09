@@ -30,7 +30,7 @@ ListDownloadConfirmationPage::ListDownloadConfirmationPage(brls::StagedAppletFra
             frame->nextStage();
         }
         else if (this->done) {
-            brls::Application::pushView(new MainFrame());
+            brls::Application::popView();
         }
     });
 

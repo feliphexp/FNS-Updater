@@ -28,6 +28,7 @@ namespace extract {
 
     void extract(
         const std::string& filename, const std::string& workingPath = ROOT_PATH, int overwriteInis = 1, std::function<void()> func = []() { return; });
+    void installCfwPack(const std::string& zipPath, bool fullClean, bool isErista);
     int extractCheats(const std::string& filename, bool onlyInstalled = true);
     std::vector<std::string> getInstalledTitlesNs();
     std::vector<std::string> excludeTitles(const std::string& path, const std::vector<std::string>& listedTitles);

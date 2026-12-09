@@ -17,6 +17,7 @@
 #include "saves_tab.hpp"
 #include "tools_tab.hpp"
 #include "utils.hpp"
+#include "version.hpp"
 
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
@@ -24,7 +25,7 @@ using json = nlohmann::json;
 
 namespace {
     constexpr const char AppTitle[] = APP_TITLE;
-    constexpr const char AppVersion[] = APP_VERSION;
+    constexpr const char AppVersion[] = FNS_APP_VERSION;
 }  // namespace
 
 MainFrame::MainFrame() : TabFrame()

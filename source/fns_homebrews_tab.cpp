@@ -161,13 +161,6 @@ void FnsHomebrewsTab::populateHomebrews()
                 fs::createTree("/config/SwitchPresence-OVL/");
                 fs::createTree("/atmosphere/contents/0100F54013370000/flags/");
 
-                // Para o sysmodule automaticamente antes de substituir exefs.nsp (evita arquivo travado!)
-                if (R_SUCCEEDED(pmshellInitialize())) {
-                    pmshellTerminateProgram(0x0100F54013370000ULL);
-                    pmshellExit();
-                    svcSleepThread(250000000ULL);
-                }
-
                 const std::string base = fmt::format(
                     "https://github.com/{}/SwitchPresence-OVL/releases/latest/download/",
                     GITHUB_USER);
