@@ -22,7 +22,7 @@ DATA		:=	data
 INCLUDES	:=	include lib/zipper/include /lib/borealis/library/include/borealis/extern/nlohmann
 APP_TITLE	:=	FNS Updater
 APP_AUTHOR	:=	FNS Oficial
-APP_VERSION :=  3.4.0
+APP_VERSION :=  3.4.1
 TARGET		:=	FNS-Updater
 
 ROMFS				:=	resources

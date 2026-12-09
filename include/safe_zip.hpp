@@ -91,4 +91,12 @@ ExtractResult restoreBackupSafely(
     const std::string& backupDir,
     const ExtractCallbacks& cb);
 
+// Apaga o backup em /_fns_backup_cfw/ com progresso ao vivo e yield de CPU (libera espaco no SD)
+ExtractResult deleteBackupSafely(
+    const std::string& backupDir,
+    const ExtractCallbacks& cb);
+
+// Calcula tamanho total em bytes de uma pasta (iterativo, seguro)
+uint64_t calculateDirSizeBytes(const std::string& dirPath);
+
 }  // namespace safezip

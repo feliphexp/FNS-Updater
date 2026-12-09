@@ -95,6 +95,19 @@ namespace extract {
         ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
     }
 
+    void deleteCfwBackup()
+    {
+        auto cb = makeSwitchCallbacks();
+        safezip::ExtractResult res = safezip::deleteBackupSafely("/_fns_backup_cfw", cb);
+        if (!res.success) {
+            if (!res.errorMessage.empty()) {
+                ProgressEvent::instance().setErrorDetail(res.errorMessage);
+            }
+            ProgressEvent::instance().setStatusCode(res.httpLikeError > 0 ? res.httpLikeError : 500);
+        }
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+    }
+
     void extract(const std::string& filename, const std::string& workingPath, int overwriteInis, std::function<void()> func)
     {
         (void)func;

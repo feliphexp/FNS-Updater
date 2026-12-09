@@ -13,6 +13,7 @@
 #include "worker_page.hpp"
 #include "download.hpp"
 #include "progress_event.hpp"
+#include "safe_zip.hpp"
 #include "version.hpp"
 
 #include <chrono>
@@ -201,6 +202,45 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
         brls::Application::pushView(stagedFrame);
     });
     this->addView(restoreBakBtn);
+
+    // Apagar Backup Anterior do Pacote CFW (libera espaco no SD apos confirmar que tudo deu certo)
+    brls::ListItem* deleteBakBtn = new brls::ListItem(
+        "Apagar Backup do Pacote Anterior (Liberar Espaço)",
+        "Remove /_fns_backup_cfw/ depois que você confirmar que o novo pacote iniciou e funcionou perfeitamente");
+    deleteBakBtn->setValue(hasCfwBackup ? "Apagar" : "Sem backup");
+    deleteBakBtn->setHeight(LISTITEM_HEIGHT + 20);
+    deleteBakBtn->getClickEvent()->subscribe([](brls::View* view) {
+        std::error_code ec;
+        if (!std::filesystem::exists("/_fns_backup_cfw", ec)) {
+            util::showDialogBoxInfo("Não há nenhum backup em /_fns_backup_cfw/ para apagar.");
+            return;
+        }
+
+        uint64_t bytes = safezip::calculateDirSizeBytes("/_fns_backup_cfw");
+        double mb = static_cast<double>(bytes) / 1048576.0;
+
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Apagar Backup Anterior");
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            fmt::format(
+                "Deseja apagar o backup salvo em /_fns_backup_cfw/ ({:.1f} MB)?\n\n"
+                "• Faça isso somente após confirmar que o novo pacote está funcionando bem.\n"
+                "• Isso NÃO apaga seus jogos, saves, emuNAND nem configurações atuais.",
+                mb)));
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "Apagando backup anterior…",
+            []() {
+                extract::deleteCfwBackup();
+            }));
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            fmt::format("Backup apagado com sucesso!\n\nAproximadamente {:.1f} MB foram liberados no cartão microSD.", mb),
+            true));
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(deleteBakBtn);
 
     // Log de auditoria da ultima atualizacao de pacote CFW
     brls::ListItem* lastLogBtn = new brls::ListItem(

@@ -1337,4 +1337,74 @@ ExtractResult restoreBackupSafely(
     return res;
 }
 
+ExtractResult deleteBackupSafely(
+    const std::string& backupDir,
+    const ExtractCallbacks& cb)
+{
+    ExtractResult res;
+    if (!pathExists(backupDir)) {
+        res.success = true;
+        return res;
+    }
+
+    if (cb.onProgress) cb.onProgress(0, 100, "Calculando arquivos do backup…");
+    std::vector<std::string> files;
+    collectFilesIterative(backupDir, files, cb);
+
+    const int total = std::max(1, static_cast<int>(files.size()));
+    int deleted = 0;
+    for (const auto& rel : files) {
+        deleted++;
+        std::string full = joinPath(backupDir, rel);
+        if (std::remove(full.c_str()) == 0) {
+            res.filesExtracted++;
+        }
+        if (cb.onProgress && (deleted % 4 == 0 || deleted == total)) {
+            cb.onProgress(deleted, total, "Apagando backup anterior…");
+        }
+        if ((deleted & 15) == 0 && cb.onYield) cb.onYield();
+    }
+
+    if (cb.onProgress) cb.onProgress(total, total, "Removendo pastas vazias…");
+    removeDirIterativeYield(backupDir, cb.onYield);
+
+    res.success = !pathExists(backupDir);
+    if (!res.success) {
+        res.httpLikeError = 423;
+        res.errorMessage = "Alguns arquivos em /_fns_backup_cfw/ nao puderam ser removidos agora.";
+    }
+    return res;
+}
+
+uint64_t calculateDirSizeBytes(const std::string& dirPath)
+{
+    if (!isDir(dirPath)) return 0;
+    uint64_t total = 0;
+    std::vector<std::string> dirQueue;
+    dirQueue.push_back(dirPath);
+
+    while (!dirQueue.empty()) {
+        std::string cur = dirQueue.back();
+        dirQueue.pop_back();
+        DIR* dir = opendir(cur.c_str());
+        if (!dir) continue;
+        struct dirent* ent = nullptr;
+        while ((ent = readdir(dir)) != nullptr) {
+            if (std::strcmp(ent->d_name, ".") == 0 || std::strcmp(ent->d_name, "..") == 0) continue;
+            std::string child = joinPath(cur, ent->d_name);
+            struct stat st{};
+            if (stat(child.c_str(), &st) == 0) {
+                if (S_ISDIR(st.st_mode)) {
+                    dirQueue.push_back(child);
+                }
+                else {
+                    total += static_cast<uint64_t>(st.st_size);
+                }
+            }
+        }
+        closedir(dir);
+    }
+    return total;
+}
+
 }  // namespace safezip

@@ -183,9 +183,10 @@ void AmsTab::CreateStagedFrames(const std::string& text, const std::string& url,
     stagedFrame->addStage(new ConfirmPage(
         stagedFrame,
         fmt::format(
-            "{} instalado e verificado (CRC32 OK) com sucesso!\n\n"
-            "• atmosphere/package3 e bootloader verificados\n"
-            "• Backup automático do pacote anterior salvo em /_fns_backup_cfw/\n\n"
+            "{} instalado e verificado (CRC32 + boot OK) com sucesso!\n\n"
+            "• atmosphere/package3, fusee.bin e bootloader sincronizados\n"
+            "• Backup do pacote anterior salvo em /_fns_backup_cfw/\n"
+            "  (após testar e confirmar que tudo funcionou, você pode apagar o backup em Ferramentas)\n\n"
             "Pressione 'Continuar' para reiniciar o console no novo pacote.",
             pack),
         false, true, erista));
