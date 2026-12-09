@@ -128,6 +128,58 @@ void FnsHomebrewsTab::populateHomebrews()
         this->addView(item);
     }
 
+    // SwitchPresence-OVL (Overlay Tesla/Ultrahand oficial de FNS Oficial)
+    std::error_code spec;
+    bool spInstalled = std::filesystem::exists("/switch/.overlays/SwitchPresence-OVL.ovl", spec);
+    brls::ListItem* spItem = new brls::ListItem(
+        fmt::format("{}SwitchPresence-OVL (Overlay Discord/CardsNX)", spInstalled ? "\u2605 " : ""),
+        "Overlay Tesla/Ultrahand que detecta o jogo ativo e envia Presence via CardsNX / Webhook");
+    spItem->setValue(spInstalled ? "menus/fns_homebrews/installed"_i18n : "menus/fns_homebrews/download"_i18n);
+    spItem->setHeight(LISTITEM_HEIGHT + 22);
+    spItem->getClickEvent()->subscribe([](brls::View* view) {
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Baixando SwitchPresence-OVL");
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Deseja baixar e instalar o SwitchPresence-OVL?\n\n"
+            "• Overlay: /switch/.overlays/SwitchPresence-OVL.ovl\n"
+            "• Config:  /config/SwitchPresence-OVL/config.ini (preserva se já existir)\n\n"
+            "Abra pelo menu Ultrahand/Tesla (L + D-Pad Baixo + R3)!"));
+
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "menus/common/downloading"_i18n,
+            []() {
+                fs::createTree("/switch/.overlays/");
+                fs::createTree("/config/SwitchPresence-OVL/");
+
+                std::string ovlUrl = fmt::format(
+                    "https://github.com/{}/SwitchPresence-OVL/releases/latest/download/SwitchPresence-OVL.ovl",
+                    GITHUB_USER);
+                long status = download::downloadFile(ovlUrl, "/switch/.overlays/SwitchPresence-OVL.ovl", OFF);
+
+                std::error_code cfgEc;
+                if (status >= 200 && status < 300 && !std::filesystem::exists("/config/SwitchPresence-OVL/config.ini", cfgEc)) {
+                    std::string iniUrl = fmt::format(
+                        "https://github.com/{}/SwitchPresence-OVL/releases/latest/download/config.ini",
+                        GITHUB_USER);
+                    download::downloadFile(iniUrl, "/config/SwitchPresence-OVL/config.ini", OFF);
+                }
+
+                ProgressEvent::instance().setStatusCode(status);
+            }));
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "SwitchPresence-OVL instalado em /switch/.overlays/!\n\n"
+            "Configure sua webhook_url em /config/SwitchPresence-OVL/config.ini (ou use sua conta CardsNX) e abra pelo Ultrahand/Tesla!",
+            true));
+
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(spItem);
+
     // Secao 2: CardsNX (ad3333m/CardsNX) - Menu HOME Customizado
     this->addView(new brls::Header("CardsNX — Menu HOME Customizado (ad3333m/CardsNX)"));
 

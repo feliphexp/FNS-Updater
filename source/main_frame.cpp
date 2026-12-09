@@ -82,6 +82,15 @@ MainFrame::MainFrame() : TabFrame()
 
     // Sempre exibe todas as abas principais sem bloquear o usuario
     this->addTab("menus/main/about"_i18n, new AboutTab());
+
+    // Se houver nova versao disponivel, exibe em destaque logo no topo da sidebar!
+    if (newversion) {
+        std::string changelog;
+        util::getGithubJSONBody(fmt::format(APP_INFO, GITHUB_USER), changelog);
+        changelog.erase(std::remove(changelog.begin(), changelog.end(), '\r'), changelog.end());
+        this->addTab("\u2605 " + std::string("menus/main/new_update"_i18n), new UpdateTab(tag, changelog));
+    }
+
     this->addTab("menus/main/update_ams"_i18n, new AmsTab(nxlinks, erista));
     this->addTab("menus/main/fns_homebrews"_i18n, new FnsHomebrewsTab());
     this->addTab("menus/main/nextendo_status"_i18n, new NextendoStatusTab());
@@ -93,13 +102,6 @@ MainFrame::MainFrame() : TabFrame()
     this->addTab("menus/main/tools"_i18n, new ToolsTab(tag, erista));
     this->addSeparator();
     this->addTab("menus/main/credits"_i18n, new CreditsTab());
-
-    if (newversion) {
-        std::string changelog;
-        util::getGithubJSONBody(fmt::format(APP_INFO, GITHUB_USER), changelog);
-        changelog.erase(std::remove(changelog.begin(), changelog.end(), '\r'), changelog.end());
-        this->addTab("menus/main/new_update"_i18n, new UpdateTab(tag, changelog));
-    }
 
     this->registerAction("", brls::Key::B, [] { return true; });
 }

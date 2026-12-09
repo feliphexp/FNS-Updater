@@ -310,6 +310,15 @@ namespace util {
             }
         }
         curl_easy_cleanup(curl);
+
+        // Fallback para API do GitHub se o redirect HEAD nao retornar tag no Switch
+        if (tag.empty()) {
+            nlohmann::ordered_json rel;
+            download::getRequest(fmt::format(APP_INFO, GITHUB_USER), rel, {"accept: application/vnd.github.v3+json"});
+            if (rel.is_object() && rel.contains("tag_name") && rel["tag_name"].is_string()) {
+                tag = rel["tag_name"].get<std::string>();
+            }
+        }
         return tag;
     }
 

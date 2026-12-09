@@ -12,7 +12,7 @@
     "title_credits": "Créditos",
     "credits_text": "\u2605 FNS Oficial (feliphexp) — Criação do {}, design roxo, logo com I.A., Dashboard e catálogo Homebrews FNS.\n\u2605 HamletDuFromage — AIO-Switch-Updater & switch-cheats-db.\n\u2605 rashevskyv — Pacote Kefir para Nintendo Switch.\n\u2605 Oh! Qué Bacán (ohquebacan) — OQB HATS Pack e catálogo de Saves.\n\u2605 ad3333m — CardsNX (Menu HOME Customizado).\n\u2605 Nextendo Network — Prelude-Nextendo.\n\u2605 natinusala — Biblioteca de interface Borealis.",
     "title_beta": "Homebrews FNS Oficial no GitHub",
-    "beta_text": "\u2605 FNS-TV — IPTV para Nintendo Switch\n\u2605 FNS-Doctor — Diagnóstico de crashes Atmosphère + overlay Tesla\n\u2605 FNS-Album — Servidor Web Local e Galeria Wi-Fi do Álbum\n\u2605 FNS-DVR — Cliente ONVIF, RTSP, PTZ e DVR Intelbras\n\u2605 FNS-Deck — Controle Macro Deck em PT-BR"
+    "beta_text": "\u2605 FNS-TV — IPTV para Nintendo Switch\n\u2605 FNS-Doctor — Diagnóstico de crashes Atmosphère + overlay Tesla\n\u2605 FNS-Album — Servidor Web Local e Galeria Wi-Fi do Álbum\n\u2605 FNS-DVR — Cliente ONVIF, RTSP, PTZ e DVR Intelbras\n\u2605 FNS-Deck — Controle Macro Deck em PT-BR\n\u2605 SwitchPresence-OVL — Overlay Discord/CardsNX Presence"
   },
   "common": {
     "download": "Arquivo a ser baixado:\n",
