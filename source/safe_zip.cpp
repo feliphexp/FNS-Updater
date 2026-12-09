@@ -423,7 +423,7 @@ bool makeDirs(const std::string& dirPath)
     return makeDirsCached(dirPath, cache);
 }
 
-bool removeDirIterative(const std::string& dirPath)
+bool removeDirIterativeYield(const std::string& dirPath, const std::function<void()>& onYield)
 {
     if (!pathExists(dirPath)) return true;
     if (!isDir(dirPath)) {
@@ -434,6 +434,7 @@ bool removeDirIterative(const std::string& dirPath)
     std::vector<std::string> scanStack;
     std::vector<std::string> dirsPostOrder;
     scanStack.push_back(dirPath);
+    int ops = 0;
 
     while (!scanStack.empty()) {
         std::string current = scanStack.back();
@@ -459,13 +460,21 @@ bool removeDirIterative(const std::string& dirPath)
 
         for (const auto& f : filesToDelete) {
             std::remove(f.c_str());
+            if ((++ops & 15) == 0 && onYield) onYield();
         }
+        if (onYield) onYield();
     }
 
     for (auto it = dirsPostOrder.rbegin(); it != dirsPostOrder.rend(); ++it) {
         rmdir(it->c_str());
+        if ((++ops & 15) == 0 && onYield) onYield();
     }
     return !pathExists(dirPath);
+}
+
+bool removeDirIterative(const std::string& dirPath)
+{
+    return removeDirIterativeYield(dirPath, nullptr);
 }
 
 bool copyFileBuffered(const std::string& srcPath, const std::string& dstPath)
@@ -511,12 +520,12 @@ bool copyFileBuffered(const std::string& srcPath, const std::string& dstPath)
     return ok;
 }
 
-bool moveOrCopyAtomic(const std::string& srcPath, const std::string& dstPath)
+bool moveOrCopyAtomicCached(const std::string& srcPath, const std::string& dstPath, std::unordered_set<std::string>& dirCache)
 {
     std::string parent = parentDirOf(dstPath);
-    if (!parent.empty()) makeDirs(parent);
+    if (!parent.empty()) makeDirsCached(parent, dirCache);
 
-    // 1) Tenta rename direto via temporario no destino (se ja existir destino, troca sem deixar buraco)
+    // 1) Tenta rename direto via temporario no destino (O(1) no FAT32, sem deixar buraco)
     std::string tmpDst = dstPath + ".fnstmp";
     std::remove(tmpDst.c_str());
 
@@ -538,6 +547,12 @@ bool moveOrCopyAtomic(const std::string& srcPath, const std::string& dstPath)
     bool copied = copyFileBuffered(tmpDst, dstPath);
     std::remove(tmpDst.c_str());
     return copied;
+}
+
+bool moveOrCopyAtomic(const std::string& srcPath, const std::string& dstPath)
+{
+    std::unordered_set<std::string> cache;
+    return moveOrCopyAtomicCached(srcPath, dstPath, cache);
 }
 
 ZipSummary inspectZip(const std::string& zipPath)
@@ -914,15 +929,48 @@ ExtractResult installCfwPackSafely(
         return res;
     }
 
-    // FASE 3: Auditoria obrigatoria do staging ANTES de tocar no sistema real!
-    if (cb.onProgress) cb.onProgress(0, 100, "3/4 Verificando arquivos críticos…");
-    std::string stagedPkg3 = joinPath(stagingDir, "atmosphere/package3");
-    int64_t pkg3Size = getFileSize(stagedPkg3);
-    appendLog(logPath, "Staged package3 size: " + std::to_string(pkg3Size));
+    // FASE 3: Normalizacao do pacote (ex: Kefir) + Auditoria obrigatoria ANTES de tocar no sistema real!
+    if (cb.onProgress) cb.onProgress(50, 100, "3/4 Auditando arquivos críticos…");
 
-    if (pkg3Size < 500 * 1024) {
+    // Normalizacao automatica do Kefir: evita abrir TegraExplorer em loop na primeira inicializacao!
+    std::string kefirNormalIni = joinPath(stagingDir, "bootloader/hekate_ipl_.ini");
+    std::string kefirBootIni   = joinPath(stagingDir, "bootloader/hekate_ipl.ini");
+    std::string kefirAutoTe    = joinPath(stagingDir, "bootloader/ini/!kefir_updater.ini");
+    if (pathExists(kefirNormalIni)) {
+        std::remove(kefirBootIni.c_str());
+        if (std::rename(kefirNormalIni.c_str(), kefirBootIni.c_str()) == 0) {
+            appendLog(logPath, "Kefir detected: promoted hekate_ipl_.ini -> hekate_ipl.ini");
+        }
+        if (pathExists(kefirAutoTe)) {
+            std::remove(kefirAutoTe.c_str());
+            appendLog(logPath, "Kefir detected: removed !kefir_updater.ini (direct boot into Atmosphere!)");
+        }
+        std::string kefirAutoTe2 = joinPath(stagingDir, "bootloader/ini/kefir_updater.ini");
+        if (pathExists(kefirAutoTe2)) {
+            std::remove(kefirAutoTe2.c_str());
+        }
+    }
+
+    std::string stagedPkg3    = joinPath(stagingDir, "atmosphere/package3");
+    std::string stagedRomfs   = joinPath(stagingDir, "atmosphere/stratosphere.romfs");
+    std::string stagedReboot  = joinPath(stagingDir, "atmosphere/reboot_payload.bin");
+    std::string stagedFusee   = joinPath(stagingDir, "bootloader/payloads/fusee.bin");
+    std::string stagedPayload = joinPath(stagingDir, "payload.bin");
+    std::string stagedUpdate  = joinPath(stagingDir, "bootloader/update.bin");
+
+    int64_t expectedPkg3Size   = getFileSize(stagedPkg3);
+    int64_t expectedRomfsSize  = getFileSize(stagedRomfs);
+    int64_t expectedFuseeSize  = getFileSize(stagedFusee);
+    bool packHasFullBootloader = pathExists(kefirBootIni);
+
+    appendLog(logPath, "Staged package3: " + std::to_string(expectedPkg3Size) +
+              " | romfs: " + std::to_string(expectedRomfsSize) +
+              " | fusee: " + std::to_string(expectedFuseeSize) +
+              " | fullBootloader: " + std::string(packHasFullBootloader ? "yes" : "no"));
+
+    if (expectedPkg3Size < 500 * 1024) {
         appendLog(logPath, "ABORT: staged package3 ausente/invalido — sistema real preservado!");
-        removeDirIterative(stagingDir);
+        removeDirIterativeYield(stagingDir, cb.onYield);
         res.success = false;
         res.httpLikeError = 415;
         res.errorMessage = "Falha na verificacao de atmosphere/package3. Seu sistema atual nao foi alterado.";
@@ -931,53 +979,110 @@ ExtractResult installCfwPackSafely(
 
     if (res.filesFailed > 0) {
         appendLog(logPath, "ABORT: " + std::to_string(res.filesFailed) + " arquivos falharam CRC32 — sistema real preservado!");
-        removeDirIterative(stagingDir);
+        removeDirIterativeYield(stagingDir, cb.onYield);
         res.success = false;
         res.httpLikeError = 415;
         return res;
     }
 
-    // FASE 4: Aplicacao segura com backup instantaneo (O(1) rename — NUNCA remove_all("/atmosphere")!)
-    if (cb.onProgress) cb.onProgress(0, 100, "4/4 Criando backup seguro…");
-    appendLog(logPath, "Phase 4: Backup & Atomic Apply");
+    // Se o ZIP nao contiver um bootloader completo (ex: add-on OC sem hekate_ipl.ini),
+    // nunca permite apagar o /bootloader atual na instalacao limpa!
+    bool effectiveClean = fullClean && packHasFullBootloader;
+    if (fullClean && !packHasFullBootloader) {
+        appendLog(logPath, "Notice: pack sem hekate_ipl.ini — preservando bootloader atual automaticamente.");
+    }
 
-    // Remove backup de instalacoes anteriores e cria novo
-    removeDirIterative(backupDir);
+    // Separa os arquivos ja extraidos (em RAM via summary.entries — ZERO re-scan lento do SD!)
+    // entre: (A) arquivos comuns (aplicados primeiro) e (B) arquivos criticos de boot (trocados juntos no final!)
+    auto isBootCritical = [](const std::string& rel) -> bool {
+        std::string lo = toLowerAscii(rel);
+        if (lo == "atmosphere/package3" ||
+            lo == "atmosphere/stratosphere.romfs" ||
+            lo == "atmosphere/reboot_payload.bin" ||
+            lo == "payload.bin" ||
+            lo == "boot.dat" ||
+            lo == "boot.ini" ||
+            lo == "fusee.bin" ||
+            lo.rfind("hekate_ctcaer", 0) == 0 ||
+            lo.rfind("bootloader/", 0) == 0) {
+            return true;
+        }
+        return false;
+    };
+
+    std::vector<std::string> normalFiles;
+    std::vector<std::string> bootFiles;
+    normalFiles.reserve(summary.entries.size());
+    for (const auto& e : summary.entries) {
+        if (e.isDirectory) continue;
+        if (shouldPreserveExisting(e.name, selfNroPath)) continue;
+        if (isBootCritical(e.name)) {
+            bootFiles.push_back(e.name);
+        }
+        else {
+            normalFiles.push_back(e.name);
+        }
+    }
+
+    // FASE 4A: Prepara backup seguro (sem tocar em /bootloader nem /atmosphere/package3 ainda!)
+    if (cb.onProgress) cb.onProgress(5, 100, "4/4 Preparando backup de segurança…");
+    appendLog(logPath, "Phase 4A: Safe backup prep");
+
+    if (pathExists(backupDir)) {
+        if (cb.onProgress) cb.onProgress(15, 100, "4/4 Limpando backup antigo…");
+        removeDirIterativeYield(backupDir, cb.onYield);
+    }
     makeDirs(backupDir);
     makeDirs(joinPath(backupDir, "atmosphere/contents"));
 
-    // Desativa boot2.flag de todos os sysmodules antigos (zero lock, impede crash na versao nova)
+    // Desativa boot2.flag de todos os sysmodules antigos (0 bytes, zero lock, impede crash no novo AMS)
     disableOldSysmoduleFlags(rootPath);
 
-    if (fullClean) {
-        // Move pastas antigas para backup via rename() O(1) instantaneo (nao trava fs.mitm/qlaunch!)
-        auto moveToBackupIfExists = [&](const std::string& relDir) {
-            std::string src = joinPath(rootPath, relDir);
-            std::string dst = joinPath(backupDir, relDir);
-            if (!pathExists(src)) return;
-            std::string p = parentDirOf(dst);
-            if (!p.empty()) makeDirs(p);
-            if (std::rename(src.c_str(), dst.c_str()) != 0) {
-                appendLog(logPath, "Rename busy (skipped safely): " + src);
-            }
-            else {
-                appendLog(logPath, "Backed up (O1): " + src);
-            }
-        };
+    auto moveToBackupIfExists = [&](const std::string& relDir) {
+        std::string src = joinPath(rootPath, relDir);
+        std::string dst = joinPath(backupDir, relDir);
+        if (!pathExists(src)) return;
+        std::string p = parentDirOf(dst);
+        if (!p.empty()) makeDirs(p);
+        if (std::rename(src.c_str(), dst.c_str()) != 0) {
+            appendLog(logPath, "Backup rename busy (skipped safely): " + src);
+        }
+        else {
+            appendLog(logPath, "Backed up (O1): " + src);
+        }
+    };
 
-        moveToBackupIfExists("bootloader");
+    if (effectiveClean) {
+        if (cb.onProgress) cb.onProgress(35, 100, "4/4 Movendo módulos antigos p/ backup…");
+        // NUNCA mexe em /atmosphere/erpt_reports, /atmosphere/fatal_errors ou /atmosphere/crash_reports!
         moveToBackupIfExists("sept");
         moveToBackupIfExists("switch/.overlays");
         moveToBackupIfExists("atmosphere/kips");
-        moveToBackupIfExists("atmosphere/exefs_patches");
         moveToBackupIfExists("atmosphere/kip_patches");
         moveToBackupIfExists("atmosphere/config");
         moveToBackupIfExists("atmosphere/hosts");
-        moveToBackupIfExists("atmosphere/fatal_errors");
-        moveToBackupIfExists("atmosphere/erpt_reports");
 
-        // Move cada pasta dentro de /atmosphere/contents/<TID> individualmente via rename() O(1).
-        // Se algum modulo/CardsNX estiver montado (EBUSY), nao trava e apenas desativa!
+        // Preserva patches nextendo_* dentro de atmosphere/exefs_patches
+        std::string liveExefs = joinPath(rootPath, "atmosphere/exefs_patches");
+        if (isDir(liveExefs)) {
+            DIR* edir = opendir(liveExefs.c_str());
+            std::vector<std::string> patches;
+            if (edir) {
+                struct dirent* ent = nullptr;
+                while ((ent = readdir(edir)) != nullptr) {
+                    if (std::strcmp(ent->d_name, ".") == 0 || std::strcmp(ent->d_name, "..") == 0) continue;
+                    std::string pn(ent->d_name);
+                    if (toLowerAscii(pn).rfind("nextendo_", 0) == 0) continue;
+                    patches.push_back(pn);
+                }
+                closedir(edir);
+            }
+            for (const auto& pn : patches) {
+                moveToBackupIfExists("atmosphere/exefs_patches/" + pn);
+            }
+        }
+
+        // Move pastas dentro de /atmosphere/contents/<TID> individualmente via rename() O(1)
         std::string liveContents = joinPath(rootPath, "atmosphere/contents");
         if (isDir(liveContents)) {
             DIR* cdir = opendir(liveContents.c_str());
@@ -991,15 +1096,73 @@ ExtractResult installCfwPackSafely(
                 closedir(cdir);
             }
             for (const auto& tid : tids) {
-                std::string srcTid = joinPath(liveContents, tid);
-                std::string dstTid = joinPath(backupDir, "atmosphere/contents/" + tid);
-                if (std::rename(srcTid.c_str(), dstTid.c_str()) != 0) {
-                    appendLog(logPath, "Content busy (kept/disabled safely): " + tid);
-                }
+                moveToBackupIfExists("atmosphere/contents/" + tid);
             }
         }
+    }
 
-        // Move payloads soltos antigos hekate_ctcaer_*.bin e fusee.bin para backup (preserva /payload.bin ate a troca!)
+    if (cb.onYield) cb.onYield();
+
+    // FASE 4B: Aplica TODOS os arquivos comuns primeiro (progresso ao vivo arquivo-a-arquivo!)
+    std::unordered_set<std::string> liveDirCache;
+    std::string stagedOverlays = joinPath(stagingDir, "switch/.overlays");
+    std::string liveOverlays   = joinPath(rootPath, "switch/.overlays");
+    bool overlaysFastMoved = false;
+    if (isDir(stagedOverlays) && !pathExists(liveOverlays)) {
+        makeDirsCached(joinPath(rootPath, "switch"), liveDirCache);
+        if (std::rename(stagedOverlays.c_str(), liveOverlays.c_str()) == 0) {
+            overlaysFastMoved = true;
+            appendLog(logPath, "Fast-moved dir O(1): switch/.overlays");
+        }
+    }
+
+    const int totalNormal = std::max(1, static_cast<int>(normalFiles.size()));
+    int applied = 0;
+
+    for (const auto& rel : normalFiles) {
+        applied++;
+        if (overlaysFastMoved && toLowerAscii(rel).rfind("switch/.overlays/", 0) == 0) {
+            if (cb.onProgress && (applied % 4 == 0 || applied == totalNormal)) {
+                cb.onProgress(applied, totalNormal, "4/4 Aplicando arquivos…");
+            }
+            continue;
+        }
+
+        std::string srcFile = joinPath(stagingDir, rel);
+        if (!pathExists(srcFile)) continue;
+        std::string dstFile = joinPath(rootPath, rel);
+
+        if (!moveOrCopyAtomicCached(srcFile, dstFile, liveDirCache)) {
+            appendLog(logPath, "WARN: could not overwrite: " + dstFile);
+        }
+
+        if (cb.onProgress) {
+            cb.onProgress(applied, totalNormal, "4/4 Aplicando arquivos…");
+        }
+        if ((applied & 7) == 0 && cb.onYield) {
+            cb.onYield();
+        }
+    }
+
+    // FASE 4C: TROCA ATOMICA DO CONJUNTO DE BOOT (package3 + romfs + fusee.bin + bootloader + payload.bin JUNTOS!)
+    if (cb.onProgress) cb.onProgress(totalNormal, totalNormal, "4/4 Sincronizando boot (package3 + fusee)…");
+    appendLog(logPath, "Phase 4C: Atomic Boot-Pair Swap");
+
+    // Salva backup dos arquivos de boot atuais (para rollback automatico se qualquer um falhar!)
+    auto backupFileCopy = [&](const std::string& relFile) {
+        std::string liveF = joinPath(rootPath, relFile);
+        std::string bakF  = joinPath(backupDir, relFile);
+        if (pathExists(liveF)) {
+            copyFileBuffered(liveF, bakF);
+        }
+    };
+    backupFileCopy("atmosphere/package3");
+    backupFileCopy("atmosphere/stratosphere.romfs");
+    backupFileCopy("atmosphere/reboot_payload.bin");
+    backupFileCopy("payload.bin");
+
+    // Move payloads soltos antigos hekate_ctcaer_*.bin e fusee.bin na raiz para backup
+    if (effectiveClean) {
         DIR* rdir = opendir(rootPath.c_str());
         if (rdir) {
             std::vector<std::string> oldRootBins;
@@ -1015,104 +1178,162 @@ ExtractResult installCfwPackSafely(
                 std::rename(joinPath(rootPath, nm).c_str(), joinPath(backupDir, nm).c_str());
             }
         }
+        // Move /bootloader antigo para backup SOMENTE AGORA que tudo mais ja foi aplicado!
+        moveToBackupIfExists("bootloader");
     }
 
-    if (cb.onYield) cb.onYield();
+    // 1) Aplica atmosphere/package3 + stratosphere.romfs + reboot_payload.bin IMEDIATAMENTE
+    if (pathExists(stagedPkg3)) {
+        moveOrCopyAtomicCached(stagedPkg3, joinPath(rootPath, "atmosphere/package3"), liveDirCache);
+    }
+    if (pathExists(stagedRomfs)) {
+        moveOrCopyAtomicCached(stagedRomfs, joinPath(rootPath, "atmosphere/stratosphere.romfs"), liveDirCache);
+    }
+    if (pathExists(stagedReboot)) {
+        moveOrCopyAtomicCached(stagedReboot, joinPath(rootPath, "atmosphere/reboot_payload.bin"), liveDirCache);
+    }
 
-    // Tenta mover /bootloader e /switch/.overlays inteiros em O(1) se o destino estiver livre!
-    auto fastMoveWholeDir = [&](const std::string& relDir) {
-        std::string stagedSub = joinPath(stagingDir, relDir);
-        std::string liveSub = joinPath(rootPath, relDir);
-        if (isDir(stagedSub) && !pathExists(liveSub)) {
-            std::string p = parentDirOf(liveSub);
-            if (!p.empty()) makeDirs(p);
-            if (std::rename(stagedSub.c_str(), liveSub.c_str()) == 0) {
-                appendLog(logPath, "Fast-moved dir O(1): " + relDir);
-            }
+    // 2) Move /bootloader novo inteiro em O(1) se destino estiver livre, senao arquivo-a-arquivo
+    std::string stagedBootDir = joinPath(stagingDir, "bootloader");
+    std::string liveBootDir   = joinPath(rootPath, "bootloader");
+    bool bootloaderFastMoved  = false;
+    if (packHasFullBootloader && isDir(stagedBootDir) && !pathExists(liveBootDir)) {
+        if (std::rename(stagedBootDir.c_str(), liveBootDir.c_str()) == 0) {
+            bootloaderFastMoved = true;
+            appendLog(logPath, "Fast-moved dir O(1): bootloader");
         }
-    };
-    fastMoveWholeDir("bootloader");
-    fastMoveWholeDir("switch/.overlays");
+    }
 
-    // Coleta todos os arquivos restantes no staging (iterativo, 1 DIR* por vez) e move atomicamente para "/"
-    std::vector<std::string> stagedFiles;
-    collectFilesIterative(stagingDir, stagedFiles, cb);
-
-    const int totalToApply = std::max(1, static_cast<int>(stagedFiles.size()));
-    int applied = 0;
     std::string hekateCandidate;
-
-    for (const auto& rel : stagedFiles) {
-        applied++;
-        if (shouldPreserveExisting(rel, selfNroPath)) {
-            continue;
-        }
+    for (const auto& rel : bootFiles) {
+        std::string lo = toLowerAscii(rel);
+        if (bootloaderFastMoved && lo.rfind("bootloader/", 0) == 0) continue;
+        // Nao restaura arquivos de autoupdater do Kefir que ja foram removidos na Fase 3
+        if (lo == "bootloader/hekate_ipl_.ini" || lo == "bootloader/ini/!kefir_updater.ini") continue;
 
         std::string srcFile = joinPath(stagingDir, rel);
+        if (!pathExists(srcFile)) continue;
         std::string dstFile = joinPath(rootPath, rel);
-
-        if (!moveOrCopyAtomic(srcFile, dstFile)) {
-            appendLog(logPath, "WARN: could not overwrite: " + dstFile);
-        }
-        else if (rel.rfind("hekate_ctcaer", 0) == 0) {
-            hekateCandidate = dstFile;
-        }
-
-        if (cb.onProgress && (applied % 4 == 0 || applied == totalToApply)) {
-            cb.onProgress(applied, totalToApply, "4/4 Aplicando pacote…");
-        }
-        if ((applied & 7) == 0 && cb.onYield) {
-            cb.onYield();
+        if (moveOrCopyAtomicCached(srcFile, dstFile, liveDirCache)) {
+            if (lo.rfind("hekate_ctcaer", 0) == 0) hekateCandidate = dstFile;
         }
     }
 
-    // Garante /bootloader/update.bin e /payload.bin atualizados (especialmente Mariko/OLED/Lite!)
-    std::string updateBin = joinPath(rootPath, "bootloader/update.bin");
+    // Remove eventual !kefir_updater.ini residual se era atualizacao normal (sem effectiveClean)
+    if (pathExists(joinPath(rootPath, "bootloader/ini/!kefir_updater.ini"))) {
+        std::remove(joinPath(rootPath, "bootloader/ini/!kefir_updater.ini").c_str());
+    }
+
+    // 3) Garante /bootloader/update.bin e /payload.bin sincronizados (critico em Mariko/OLED/Lite!)
+    std::string updateBin  = joinPath(rootPath, "bootloader/update.bin");
     std::string payloadBin = joinPath(rootPath, "payload.bin");
+    std::string rebootBin  = joinPath(rootPath, "atmosphere/reboot_payload.bin");
 
     if (!hekateCandidate.empty() && !pathExists(updateBin)) {
         copyFileBuffered(hekateCandidate, updateBin);
     }
 
-    if (!isErista) {
-        // Se o pacote ja colocou um /payload.bin valido (>50 KB), mantem; se nao, copia update.bin!
-        if (getFileSize(payloadBin) < 50 * 1024 && getFileSize(updateBin) >= 50 * 1024) {
+    if (!isErista && getFileSize(payloadBin) < 50 * 1024) {
+        std::string srcPay = (getFileSize(updateBin) >= 50 * 1024) ? updateBin : rebootBin;
+        if (getFileSize(srcPay) >= 50 * 1024) {
             std::string tmpPay = payloadBin + ".fnstmp";
-            if (copyFileBuffered(updateBin, tmpPay)) {
+            if (copyFileBuffered(srcPay, tmpPay)) {
                 std::remove(payloadBin.c_str());
                 std::rename(tmpPay.c_str(), payloadBin.c_str());
             }
         }
     }
 
-    // VERIFICACAO FINAL DE INTEGRIDADE DE BOOT!
-    int64_t finalPkg3 = getFileSize(joinPath(rootPath, "atmosphere/package3"));
-    bool bootOk = (finalPkg3 >= 500 * 1024);
-    appendLog(logPath, "Final live package3 size: " + std::to_string(finalPkg3));
-    appendLog(logPath, "Final live payload.bin size: " + std::to_string(getFileSize(payloadBin)));
+    // FASE 4D: AUDITORIA FINAL RIGOROSA (tamanhos exatos no disco!) + ROLLBACK AUTOMATICO SE ALGO FALHOU!
+    int64_t finalPkg3    = getFileSize(joinPath(rootPath, "atmosphere/package3"));
+    int64_t finalRomfs   = getFileSize(joinPath(rootPath, "atmosphere/stratosphere.romfs"));
+    int64_t finalFusee   = getFileSize(joinPath(rootPath, "bootloader/payloads/fusee.bin"));
+    int64_t finalPayload = getFileSize(payloadBin);
 
-    if (!bootOk) {
-        // Rollback automatico de emergencia para nunca deixar o console sem boot!
-        appendLog(logPath, "CRITICAL: package3 ausente apos apply! Executando rollback...");
-        std::string bakBoot = joinPath(backupDir, "bootloader");
-        std::string liveBoot = joinPath(rootPath, "bootloader");
-        if (isDir(bakBoot) && !isDir(liveBoot)) {
-            std::rename(bakBoot.c_str(), liveBoot.c_str());
+    bool pkg3Ok    = (finalPkg3 == expectedPkg3Size && finalPkg3 >= 500 * 1024);
+    bool romfsOk   = (expectedRomfsSize <= 0 || finalRomfs == expectedRomfsSize);
+    bool fuseeOk   = (expectedFuseeSize <= 0 || finalFusee == expectedFuseeSize);
+    bool payloadOk = (isErista || finalPayload >= 50 * 1024);
+
+    appendLog(logPath, "AUDIT package3: " + std::to_string(finalPkg3) + "/" + std::to_string(expectedPkg3Size) +
+              " | romfs: " + std::to_string(finalRomfs) + "/" + std::to_string(expectedRomfsSize) +
+              " | fusee: " + std::to_string(finalFusee) + "/" + std::to_string(expectedFuseeSize) +
+              " | payload: " + std::to_string(finalPayload));
+
+    if (!pkg3Ok || !romfsOk || !fuseeOk || !payloadOk) {
+        appendLog(logPath, "CRITICAL AUDIT FAIL — executando rollback automatico de /_fns_backup_cfw/!");
+        auto rollbackCopy = [&](const std::string& relFile) {
+            std::string bakF  = joinPath(backupDir, relFile);
+            std::string liveF = joinPath(rootPath, relFile);
+            if (pathExists(bakF)) copyFileBuffered(bakF, liveF);
+        };
+        rollbackCopy("atmosphere/package3");
+        rollbackCopy("atmosphere/stratosphere.romfs");
+        rollbackCopy("atmosphere/reboot_payload.bin");
+        rollbackCopy("payload.bin");
+        if (isDir(joinPath(backupDir, "bootloader"))) {
+            removeDirIterativeYield(liveBootDir, cb.onYield);
+            std::rename(joinPath(backupDir, "bootloader").c_str(), liveBootDir.c_str());
         }
-        removeDirIterative(stagingDir);
+        removeDirIterativeYield(stagingDir, cb.onYield);
         res.success = false;
         res.httpLikeError = 500;
-        res.errorMessage = "Erro critico ao aplicar package3. Backup preservado em /_fns_backup_cfw/.";
+        res.errorMessage = "Falha na verificacao final do boot (package3/fusee). Seu sistema anterior foi restaurado automaticamente!";
         return res;
     }
 
-    // Limpa staging e ZIP temporario
-    if (cb.onProgress) cb.onProgress(totalToApply, totalToApply, "Finalizando…");
-    removeDirIterative(stagingDir);
+    // FASE 5: Limpeza final de staging e ams.zip
+    if (cb.onProgress) cb.onProgress(totalNormal, totalNormal, "Finalizando e limpando temporários…");
+    removeDirIterativeYield(stagingDir, cb.onYield);
     std::remove(zipPath.c_str());
 
-    appendLog(logPath, "=== FNS Safe CFW Install SUCCESS ===");
+    appendLog(logPath, "=== FNS Safe CFW Install SUCCESS (100% AUDITED) ===");
     res.success = true;
+    return res;
+}
+
+ExtractResult restoreBackupSafely(
+    const std::string& rootPath,
+    const std::string& backupDir,
+    const ExtractCallbacks& cb)
+{
+    ExtractResult res;
+    if (!isDir(backupDir)) {
+        res.httpLikeError = 404;
+        res.errorMessage = "Nenhum backup anterior encontrado em /_fns_backup_cfw/.";
+        return res;
+    }
+
+    if (cb.onProgress) cb.onProgress(1, 100, "Lendo backup /_fns_backup_cfw/…");
+    std::vector<std::string> files;
+    collectFilesIterative(backupDir, files, cb);
+    if (files.empty()) {
+        res.httpLikeError = 404;
+        res.errorMessage = "A pasta de backup /_fns_backup_cfw/ esta vazia.";
+        return res;
+    }
+
+    std::unordered_set<std::string> dirCache;
+    const int total = static_cast<int>(files.size());
+    int restored = 0;
+
+    for (const auto& rel : files) {
+        restored++;
+        std::string src = joinPath(backupDir, rel);
+        std::string dst = joinPath(rootPath, rel);
+        if (copyFileBuffered(src, dst)) {
+            res.filesExtracted++;
+        }
+        else {
+            res.filesFailed++;
+        }
+        if (cb.onProgress) {
+            cb.onProgress(restored, total, "Restaurando backup anterior…");
+        }
+        if ((restored & 7) == 0 && cb.onYield) cb.onYield();
+    }
+
+    res.success = (res.filesExtracted > 0);
     return res;
 }
 

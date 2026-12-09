@@ -168,6 +168,66 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
     });
     this->addView(sysmodBtn);
 
+    // Restaurar Backup Anterior do Pacote CFW (/_fns_backup_cfw/)
+    std::error_code bakEc;
+    bool hasCfwBackup = std::filesystem::exists("/_fns_backup_cfw", bakEc);
+    brls::ListItem* restoreBakBtn = new brls::ListItem(
+        "\u2605 Restaurar Backup Anterior do Pacote CFW",
+        "Restaura o pacote anterior salvo automaticamente em /_fns_backup_cfw/ antes da última troca");
+    restoreBakBtn->setValue(hasCfwBackup ? "Disponível" : "Sem backup");
+    restoreBakBtn->setHeight(LISTITEM_HEIGHT + 20);
+    restoreBakBtn->getClickEvent()->subscribe([erista](brls::View* view) {
+        std::error_code ec;
+        if (!std::filesystem::exists("/_fns_backup_cfw", ec)) {
+            util::showDialogBoxInfo("Nenhum backup anterior foi encontrado em /_fns_backup_cfw/.\nO backup é criado automaticamente sempre que você troca ou atualiza o pacote.");
+            return;
+        }
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Restaurar Backup Anterior");
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Deseja restaurar o pacote CFW anterior salvo em /_fns_backup_cfw/?\n\n"
+            "• Restaura bootloader, atmosphere e módulos anteriores\n"
+            "• Preserva jogos, saves, emuNAND e /config\n\n"
+            "Pressione 'Continuar' para restaurar."));
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "Restaurando backup anterior…",
+            []() { extract::restoreCfwBackup(); }));
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Backup anterior restaurado com sucesso!\n\nPressione 'Continuar' para reiniciar o console.",
+            false, true, erista));
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(restoreBakBtn);
+
+    // Log de auditoria da ultima atualizacao de pacote CFW
+    brls::ListItem* lastLogBtn = new brls::ListItem(
+        "Ver Log da Última Atualização CFW",
+        "Mostra a auditoria CRC32, package3, fusee.bin e payload.bin (/config/fns-updater/last_update.log)");
+    lastLogBtn->setValue("Abrir");
+    lastLogBtn->setHeight(LISTITEM_HEIGHT + 20);
+    lastLogBtn->getClickEvent()->subscribe([](brls::View* view) {
+        const std::string logPath = fmt::format(CONFIG_PATH, BASE_FOLDER_NAME) + "last_update.log";
+        std::ifstream f(logPath);
+        if (!f.is_open()) {
+            util::showDialogBoxInfo("Nenhum log de atualização encontrado ainda.");
+            return;
+        }
+        std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (content.size() > 3500) {
+            content = "...(inicio omitido)...\n" + content.substr(content.size() - 3500);
+        }
+        brls::List* list = new brls::List();
+        brls::Label* lbl = new brls::Label(brls::LabelStyle::SMALL, content, true);
+        list->addView(lbl);
+        brls::AppletFrame* popup = new brls::AppletFrame(true, true);
+        popup->setContentView(list);
+        brls::PopupFrame::open("Auditoria da Última Atualização", popup, "", "");
+    });
+    this->addView(lastLogBtn);
+
     brls::ListItem* netSettings = new brls::ListItem("menus/tools/internet_settings"_i18n);
     netSettings->getClickEvent()->subscribe([](brls::View* view) {
         brls::PopupFrame::open("menus/tools/internet_settings"_i18n, new NetPage(), "", "");

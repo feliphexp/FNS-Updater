@@ -69,9 +69,10 @@ ExtractResult extractZipVerified(
 // Fluxo completo e seguro de instalacao de CFW (Kefir / OQB / HATS / CNX):
 // 1) Valida ZIP e espaco livre sem tocar no sistema
 // 2) Extrai tudo com verificacao CRC32 para /config/fns-updater/staging/
-// 3) Valida package3 e bootloader/payload antes de tocar em /atmosphere ou /bootloader
-// 4) Faz backup instantaneo O(1) para /_fns_backup_cfw/ e aplica atomicamente
-// 5) Verifica integridade final (e restaura backup se algo critico falhar)
+// 3) Normaliza boot (ex: Kefir hekate_ipl_.ini -> hekate_ipl.ini) e audita arquivos criticos
+// 4) Aplica arquivos comuns primeiro com progresso arquivo-a-arquivo e faz troca atomica
+//    do conjunto de boot (package3 + stratosphere.romfs + fusee.bin + bootloader + payload.bin) junto!
+// 5) Audita tamanho exato no disco e faz rollback automatico de /_fns_backup_cfw/ se algo falhar
 ExtractResult installCfwPackSafely(
     const std::string& zipPath,
     const std::string& rootPath,
@@ -83,5 +84,11 @@ ExtractResult installCfwPackSafely(
     uint64_t freeSpaceBytes,
     const ExtractCallbacks& cb,
     const std::string& logPath = "");
+
+// Restaura o backup salvo em /_fns_backup_cfw/ de volta para a raiz do SD
+ExtractResult restoreBackupSafely(
+    const std::string& rootPath,
+    const std::string& backupDir,
+    const ExtractCallbacks& cb);
 
 }  // namespace safezip
