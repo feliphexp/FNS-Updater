@@ -12,8 +12,7 @@ private:
     bool erista;
     bool loaded = false;
     void CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista);
-    void CreateKefirItems();
-    void CreateOqbItems();
+    void CreateGithubPackItems(const std::string& apiUrl, const std::string& packName, int maxItems, bool oneZipPerRelease, const std::string& ignoreTag = "");
 
 public:
     AmsTab(const nlohmann::json& nxlinks, const bool erista = true);

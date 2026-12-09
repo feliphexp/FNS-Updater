@@ -57,121 +57,79 @@ void AmsTab::willAppear(bool resetState)
 
     // Secao 1: Kefir (rashevskyv/kefir)
     this->addView(new brls::Header("menus/ams_update/kefir_header"_i18n));
-    brls::Label* kefirDesc = new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/kefir_label"_i18n, true);
-    this->addView(kefirDesc);
-    this->CreateKefirItems();
+    this->addView(new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/kefir_label"_i18n, true));
+    this->CreateGithubPackItems(KEFIR_RELEASES_URL, "Kefir", 5, true);
 
     // Secao 2: Oh! Que Bacan (ohquebacan/OQB-HATS-PACK)
     this->addView(new brls::Header("menus/ams_update/oqb_header"_i18n));
-    brls::Label* oqbDesc = new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/oqb_label"_i18n, true);
-    this->addView(oqbDesc);
-    this->CreateOqbItems();
+    this->addView(new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/oqb_label"_i18n, true));
+    this->CreateGithubPackItems(OQB_RELEASES_URL, "Oh! Qué Bacán", 8, false, "apps-pack");
+
+    // Secao 3: HATS Pack (sthetix/HATS)
+    this->addView(new brls::Header("menus/ams_update/hats_header"_i18n));
+    this->addView(new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/hats_label"_i18n, true));
+    this->CreateGithubPackItems(HATS_RELEASES_URL, "HATS Pack", 5, true);
+
+    // Secao 4: CNX Pack (CostelaCNX/CNX)
+    this->addView(new brls::Header("menus/ams_update/cnx_header"_i18n));
+    this->addView(new brls::Label(brls::LabelStyle::DESCRIPTION, "menus/ams_update/cnx_label"_i18n, true));
+    this->CreateGithubPackItems(CNX_RELEASES_URL, "CNX Pack", 5, true);
 }
 
-void AmsTab::CreateKefirItems()
+void AmsTab::CreateGithubPackItems(const std::string& apiUrl, const std::string& packName, int maxItems, bool oneZipPerRelease, const std::string& ignoreTag)
 {
-    std::string operation = fmt::format("menus/main/getting"_i18n, "Kefir");
+    std::string operation = fmt::format("menus/main/getting"_i18n, packName);
     nlohmann::ordered_json releases;
-    download::getRequest(KEFIR_RELEASES_URL, releases, {"accept: application/vnd.github.v3+json"});
+    download::getRequest(apiUrl, releases, {"accept: application/vnd.github.v3+json"});
 
     int count = 0;
     if (releases.is_array() && !releases.empty()) {
         for (const auto& rel : releases) {
-            if (!rel.contains("assets") || !rel["assets"].is_array()) continue;
+            try {
+                if (!rel.is_object() || !rel.contains("assets") || !rel["assets"].is_array()) continue;
 
-            std::string tag = rel.contains("tag_name") && rel["tag_name"].is_string() ? rel["tag_name"].get<std::string>() : "";
-            std::string relName = rel.contains("name") && rel["name"].is_string() && !rel["name"].get<std::string>().empty()
-                ? rel["name"].get<std::string>()
-                : ("Kefir " + tag);
-            std::string body = rel.contains("body") && rel["body"].is_string() ? rel["body"].get<std::string>() : "";
+                std::string tag = (rel.contains("tag_name") && rel["tag_name"].is_string()) ? rel["tag_name"].get<std::string>() : "";
+                if (!ignoreTag.empty() && util::lowerCase(tag) == util::lowerCase(ignoreTag)) continue;
 
-            for (const auto& asset : rel["assets"]) {
-                if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
-                std::string assetName = asset["name"].get<std::string>();
-                if (!endsWithZip(assetName)) continue;
+                std::string relName = (rel.contains("name") && rel["name"].is_string() && !rel["name"].get<std::string>().empty())
+                    ? rel["name"].get<std::string>()
+                    : (packName + " " + tag);
+                std::string body = (rel.contains("body") && rel["body"].is_string()) ? rel["body"].get<std::string>() : "";
 
-                std::string url = asset["browser_download_url"].get<std::string>();
-                int64_t sizeBytes = asset.contains("size") ? asset["size"].get<int64_t>() : 0;
-                int sizeMB = static_cast<int>(sizeBytes / 1048576);
+                for (const auto& asset : rel["assets"]) {
+                    if (!asset.is_object() || !asset.contains("name") || !asset.contains("browser_download_url")) continue;
+                    std::string assetName = asset["name"].get<std::string>();
+                    if (!endsWithZip(assetName)) continue;
 
-                std::string label = (count == 0)
-                    ? fmt::format("\u2605 {} ({})", relName, stripZipExt(assetName))
-                    : fmt::format("{} ({})", relName, stripZipExt(assetName));
+                    std::string url = asset["browser_download_url"].get<std::string>();
+                    int64_t sizeBytes = (asset.contains("size") && asset["size"].is_number()) ? asset["size"].get<int64_t>() : 0;
+                    int sizeMB = static_cast<int>(sizeBytes / 1048576);
 
-                listItem = new brls::ListItem(label);
-                listItem->setValue(fmt::format("{} MB", sizeMB));
-                listItem->setHeight(LISTITEM_HEIGHT);
-                listItem->getClickEvent()->subscribe([this, relName, url, sizeMB, body, operation](brls::View* view) {
-                    if (!erista && !std::filesystem::exists(MARIKO_PAYLOAD_PATH)) {
-                        brls::Application::crash("menus/errors/mariko_payload_missing"_i18n);
-                    }
-                    else {
-                        CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, "Kefir", body, operation, erista);
-                    }
-                });
-                this->addView(listItem);
-                count++;
-                break;  // Um .zip principal por release do Kefir
+                    std::string cleanAsset = stripZipExt(assetName);
+                    std::string label = oneZipPerRelease
+                        ? fmt::format("{}{} ({})", (count == 0 ? "\u2605 " : ""), relName, cleanAsset)
+                        : fmt::format("{}{} — {}", (count == 0 ? "\u2605 " : ""), relName, cleanAsset);
+
+                    listItem = new brls::ListItem(label);
+                    listItem->setValue(fmt::format("{} MB", sizeMB));
+                    listItem->setHeight(LISTITEM_HEIGHT);
+                    listItem->getClickEvent()->subscribe([this, relName, url, sizeMB, packName, body, operation](brls::View* view) {
+                        if (!erista && !std::filesystem::exists(MARIKO_PAYLOAD_PATH)) {
+                            brls::Application::crash("menus/errors/mariko_payload_missing"_i18n);
+                        }
+                        else {
+                            CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista);
+                        }
+                    });
+                    this->addView(listItem);
+                    count++;
+                    if (oneZipPerRelease || count >= maxItems) break;
+                }
+                if (count >= maxItems) break;
             }
-        }
-    }
-
-    if (count == 0) {
-        brls::Label* notFound = new brls::Label(brls::LabelStyle::SMALL, "menus/main/links_not_found"_i18n, true);
-        notFound->setHorizontalAlign(NVG_ALIGN_CENTER);
-        this->addView(notFound);
-    }
-}
-
-void AmsTab::CreateOqbItems()
-{
-    std::string operation = fmt::format("menus/main/getting"_i18n, "Oh! Qué Bacán");
-    nlohmann::ordered_json releases;
-    download::getRequest(OQB_RELEASES_URL, releases, {"accept: application/vnd.github.v3+json"});
-
-    int count = 0;
-    if (releases.is_array() && !releases.empty()) {
-        for (const auto& rel : releases) {
-            std::string tag = rel.contains("tag_name") && rel["tag_name"].is_string() ? rel["tag_name"].get<std::string>() : "";
-            // Ignora a release de apps avulsos (apps-pack)
-            if (util::lowerCase(tag) == "apps-pack") continue;
-            if (!rel.contains("assets") || !rel["assets"].is_array()) continue;
-
-            std::string relName = rel.contains("name") && rel["name"].is_string() && !rel["name"].get<std::string>().empty()
-                ? rel["name"].get<std::string>()
-                : tag;
-            std::string body = rel.contains("body") && rel["body"].is_string() ? rel["body"].get<std::string>() : "";
-
-            for (const auto& asset : rel["assets"]) {
-                if (!asset.contains("name") || !asset.contains("browser_download_url")) continue;
-                std::string assetName = asset["name"].get<std::string>();
-                if (!endsWithZip(assetName)) continue;
-
-                std::string url = asset["browser_download_url"].get<std::string>();
-                int64_t sizeBytes = asset.contains("size") ? asset["size"].get<int64_t>() : 0;
-                int sizeMB = static_cast<int>(sizeBytes / 1048576);
-
-                std::string cleanAsset = stripZipExt(assetName);
-                std::string label = (count == 0)
-                    ? fmt::format("\u2605 {} — {}", relName, cleanAsset)
-                    : fmt::format("{} — {}", relName, cleanAsset);
-
-                listItem = new brls::ListItem(label);
-                listItem->setValue(fmt::format("{} MB", sizeMB));
-                listItem->setHeight(LISTITEM_HEIGHT);
-                listItem->getClickEvent()->subscribe([this, cleanAsset, url, sizeMB, body, operation](brls::View* view) {
-                    if (!erista && !std::filesystem::exists(MARIKO_PAYLOAD_PATH)) {
-                        brls::Application::crash("menus/errors/mariko_payload_missing"_i18n);
-                    }
-                    else {
-                        CreateStagedFrames("menus/common/download"_i18n + cleanAsset, url, sizeMB, "Oh! Qué Bacán", body, operation, erista);
-                    }
-                });
-                this->addView(listItem);
-                count++;
-                if (count >= 12) break;
+            catch (...) {
+                continue;
             }
-            if (count >= 12) break;
         }
     }
 

@@ -85,17 +85,17 @@ FnsStyle::FnsStyle() : brls::HorizonStyle()
     this->Highlight.strokeWidth  = 4;
     this->Highlight.cornerRadius = 10.0f;
 
-    // 10 abas x 48px + 12px separador + 24px margens = 516px (cabe 100% nos 568px uteis sem encostar no rodape!)
+    // 11 abas x 44px + 10px separador + 16px margens = 510px (cabe 100% nos 568px uteis sem encostar no rodape!)
     this->Sidebar.width                  = 330;
     this->Sidebar.marginLeft             = 36;
     this->Sidebar.marginRight            = 20;
-    this->Sidebar.marginTop              = 12;
-    this->Sidebar.marginBottom           = 12;
-    this->Sidebar.Item.height            = 48;
-    this->Sidebar.Item.textSize          = 19;
-    this->Sidebar.Item.padding           = 6;
+    this->Sidebar.marginTop              = 8;
+    this->Sidebar.marginBottom           = 8;
+    this->Sidebar.Item.height            = 44;
+    this->Sidebar.Item.textSize          = 18;
+    this->Sidebar.Item.padding           = 5;
     this->Sidebar.Item.activeMarkerWidth = 6;
-    this->Sidebar.Separator.height       = 12;
+    this->Sidebar.Separator.height       = 10;
 
     this->List.marginLeftRight = 44;
     this->List.marginTopBottom = 22;

@@ -67,6 +67,10 @@
     "all_header": "Full Saves Catalog ({})",
     "done_download": "Save for '{}' downloaded to:\n{}\n\nOpen JKSV in Homebrew Menu, pick the game and Restore."
   },
+  "nextendo_status": {
+    "description": "Check live Nextendo Network server status and active players per game right now.\nClick the summary below to refresh live counts!",
+    "summary_header": "Nextendo Network Status (Live)"
+  },
   "main": {
     "getting": "Getting {}",
     "firmware_text": "Firmware dumps from 'https://darthsternie.net/switch-firmwares/'.\nExtracted to '/firmware' for installation with Daybreak.\nCurrent Switch firmware: {}\n\nLatest {} firmwares:",
@@ -78,8 +82,9 @@
     "new_update": "New update",
     "about": "Home",
     "credits": "Credits",
-    "update_ams": "Kefir & OQB",
+    "update_ams": "CFW Packs",
     "fns_homebrews": "FNS Homebrews",
+    "nextendo_status": "Nextendo Status",
     "cheats": "Cheats",
     "saves": "Saves (JKSV)",
     "download_firmware": "Firmwares",
@@ -124,7 +129,7 @@
     "clean_install_confirm": "Are you sure you want to perform a CLEAN INSTALL?"
   },
   "ams_update": {
-    "pack_label": "{} ({} {}) lets you update Atmosphère with Kefir or Oh! Qué Bacán packs directly from GitHub.",
+    "pack_label": "{} ({} {}) lets you update Atmosphère with Kefir, Oh! Qué Bacán, HATS Pack or CNX Pack directly from GitHub.",
     "current_ams": "Current Atmosphère: {}",
     "erista_rev": "Console revision: Erista (V1)",
     "mariko_rev": "Console revision: Mariko / OLED / Lite",
@@ -132,6 +137,10 @@
     "kefir_label": "Official Kefir releases — complete Atmosphère all-in-one pack:",
     "oqb_header": "Oh! Qué Bacán Pack (OQB-HATS-PACK)",
     "oqb_label": "Official Oh! Qué Bacán releases (HATS Pack, Overclock & Nexus Bacán):",
+    "hats_header": "Official HATS Pack (sthetix/HATS)",
+    "hats_label": "Official HATS Pack releases by sthetix (Hekate, Atmosphère, Tinfoil & Sigpatches):",
+    "cnx_header": "Official CNX Pack (CostelaCNX/CNX)",
+    "cnx_label": "Official Brazilian CNX Pack releases with Atmosphère, Hekate & tools:",
     "reboot_rcm": "Your Switch will now reboot to the payload to finish installation."
   },
   "firmware": {

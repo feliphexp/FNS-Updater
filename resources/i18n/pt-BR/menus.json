@@ -67,6 +67,10 @@
     "all_header": "Catálogo Completo de Saves ({})",
     "done_download": "Save de '{}' salvo em:\n{}\n\nAbra o JKSV no Homebrew Menu, selecione o jogo e escolha Restaurar."
   },
+  "nextendo_status": {
+    "description": "Consulte em tempo real o status dos servidores do Nextendo Network e quantos jogadores estão online em cada jogo agora.\nClique no resumo abaixo para atualizar os números ao vivo!",
+    "summary_header": "Status da Rede Nextendo (Ao Vivo)"
+  },
   "main": {
     "getting": "Baixando {}",
     "firmware_text": "Todos os firmwares estão disponíveis em 'https://darthsternie.net/switch-firmwares/'.\nDepois de baixado ele será extraído para a pasta '/firmware' para instalação via 'Daybreak'.\nFirmware atual no seu Switch: {}\n\nAbaixo estão listados os últimos {} firmwares:",
@@ -78,8 +82,9 @@
     "new_update": "Nova atualização",
     "about": "Início",
     "credits": "Créditos",
-    "update_ams": "Kefir & OQB",
+    "update_ams": "Pacotes CFW",
     "fns_homebrews": "Homebrews FNS",
+    "nextendo_status": "Nextendo Status",
     "cheats": "Trapaças",
     "saves": "Saves (JKSV)",
     "download_firmware": "Firmwares",
@@ -124,7 +129,7 @@
     "clean_install_confirm": "Confirmar INSTALAÇÃO LIMPA?\n\n\uE150 Serão limpos apenas /atmosphere, /bootloader e /switch/.overlays antigos.\n\u2605 Seus jogos, emuNAND, saves, backup e Homebrews FNS serão preservados.\n\nTem certeza que deseja continuar?"
   },
   "ams_update": {
-    "pack_label": "{} ({} {}) permite atualizar seu Atmosphère escolhendo entre os pacotes Kefir e Oh! Qué Bacán diretamente do GitHub.",
+    "pack_label": "{} ({} {}) permite atualizar seu Atmosphère escolhendo entre Kefir, Oh! Qué Bacán, HATS Pack e CNX Pack diretamente do GitHub.",
     "current_ams": "Atmosphère atual: {}",
     "erista_rev": "Revisão do console: Erista (V1)",
     "mariko_rev": "Revisão do console: Mariko / OLED / Lite",
@@ -132,6 +137,10 @@
     "kefir_label": "Versões oficiais do Kefir — pacote all-in-one completo com Atmosphère, sigpatches, DBI e utilitários:",
     "oqb_header": "Pacote Oh! Qué Bacán (OQB-HATS-PACK)",
     "oqb_label": "Versões oficiais do Oh! Qué Bacán (HATS Pack padrão, Overclock e Nexus Bacán):",
+    "hats_header": "HATS Pack Oficial (sthetix/HATS)",
+    "hats_label": "Versões oficiais do HATS Pack por sthetix (Hekate, Atmosphère, Tinfoil e Sigpatches):",
+    "cnx_header": "CNX Pack Oficial (CostelaCNX/CNX)",
+    "cnx_label": "Versões oficiais do CNX Pack brasileiro com Atmosphère, Hekate e utilitários:",
     "reboot_rcm": "O Switch agora irá reiniciar no payload para concluir a instalação do pacote."
   },
   "firmware": {

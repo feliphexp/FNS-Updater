@@ -18,6 +18,8 @@ FONTES DE PACOTES CFW (KEFIR & OH! QUE BACAN) E HOMEBREWS FNS
 */
 constexpr const char KEFIR_RELEASES_URL[] = "https://api.github.com/repos/rashevskyv/kefir/releases?per_page=5";
 constexpr const char OQB_RELEASES_URL[] = "https://api.github.com/repos/ohquebacan/OQB-HATS-PACK/releases?per_page=8";
+constexpr const char HATS_RELEASES_URL[] = "https://api.github.com/repos/sthetix/HATS/releases?per_page=5";
+constexpr const char CNX_RELEASES_URL[] = "https://api.github.com/repos/CostelaCNX/CNX/releases?per_page=5";
 constexpr const char FNS_REPO_LATEST_URL[] = "https://api.github.com/repos/feliphexp/{}/releases/latest";
 constexpr const char FNS_USER_REPOS_URL[] = "https://api.github.com/users/feliphexp/repos?per_page=100";
 constexpr const char SWITCH_DIR_PATH[] = "/switch/";
@@ -46,6 +48,7 @@ NEXTENDO NETWORK (Prelude-Nextendo)
 */
 constexpr const char NEXTENDO_RELEASES_API[] = "https://git.nextendo.network/api/v1/repos/NextendoNetwork/Prelude-Nextendo/releases?limit=1";
 constexpr const char NEXTENDO_FALLBACK_URL[] = "https://git.nextendo.network/NextendoNetwork/Prelude-Nextendo/releases/download/v5.0.2/nextendo.nro";
+constexpr const char NEXTENDO_STATUS_API[] = "https://nextendo.network/api/online-counts";
 
 /*
 DO NOT CHANGE THESE CONSTANTS UNLESS YOU KNOW WHAT YOU'RE DOING

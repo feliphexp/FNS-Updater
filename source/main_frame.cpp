@@ -13,6 +13,7 @@
 #include "list_extra_tab.hpp"
 #include "credits_tab.hpp"
 #include "fns_homebrews_tab.hpp"
+#include "nextendo_status_tab.hpp"
 #include "saves_tab.hpp"
 #include "tools_tab.hpp"
 #include "utils.hpp"
@@ -83,6 +84,7 @@ MainFrame::MainFrame() : TabFrame()
     this->addTab("menus/main/about"_i18n, new AboutTab());
     this->addTab("menus/main/update_ams"_i18n, new AmsTab(nxlinks, erista));
     this->addTab("menus/main/fns_homebrews"_i18n, new FnsHomebrewsTab());
+    this->addTab("menus/main/nextendo_status"_i18n, new NextendoStatusTab());
     this->addTab("menus/main/cheats"_i18n, new CheatsTab());
     this->addTab("menus/main/saves"_i18n, new SavesTab());
     this->addTab("menus/main/download_firmware"_i18n, new ListDownloadTab(contentType::fw, nxlinks));
