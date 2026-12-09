@@ -305,10 +305,11 @@ void FnsHomebrewsTab::populateHomebrews()
             "Na próxima reinicialização o Switch voltará ao Menu HOME original.");
         dialog->addButton("menus/common/no"_i18n, [dialog](brls::View* v) { dialog->close(); });
         dialog->addButton("menus/common/yes"_i18n, [dialog](brls::View* v) {
-            dialog->close();
             std::error_code rec;
             std::filesystem::remove_all("/atmosphere/contents/0100000000001000", rec);
-            util::showDialogBoxInfo("Menu HOME original restaurado!\nReinicie o console para aplicar.");
+            dialog->close([]() {
+                util::showDialogBoxInfo("Menu HOME original restaurado!\nReinicie o console para aplicar.");
+            });
         });
         dialog->setCancelable(true);
         dialog->open();
@@ -491,24 +492,26 @@ void FnsHomebrewsTab::populateHomebrews()
 
         brls::Dialog* dialog = new brls::Dialog(msg);
         dialog->addButton("Ativar p/ Nextendo (Exibir Nº Série)", [dialog, nextendoCfgItem, applyNextendoExosphere](brls::View* v) {
-            dialog->close();
             applyNextendoExosphere(true);
             nextendoCfgItem->setValue("Nº Série: Visível");
-            util::showDialogBoxInfo(
-                "Configuração para Nextendo aplicada!\n\n"
-                "• /exosphere.ini -> blank_prodinfo_emummc=0\n"
-                "• /atmosphere/config/system_settings.ini -> DNS.mitm ativado\n"
-                "• Backup salvo em /exosphere.ini.fns.bak\n\n"
-                "Reinicie o Switch para o Número de Série aparecer e depois abra o Prelude-Nextendo!");
+            dialog->close([]() {
+                util::showDialogBoxInfo(
+                    "Configuração para Nextendo aplicada!\n\n"
+                    "• /exosphere.ini -> blank_prodinfo_emummc=0\n"
+                    "• /atmosphere/config/system_settings.ini -> DNS.mitm ativado\n"
+                    "• Backup salvo em /exosphere.ini.fns.bak\n\n"
+                    "Reinicie o Switch para o Número de Série aparecer e depois abra o Prelude-Nextendo!");
+            });
         });
         dialog->addButton("Ocultar Nº Série (Padrão)", [dialog, nextendoCfgItem, applyNextendoExosphere](brls::View* v) {
-            dialog->close();
             applyNextendoExosphere(false);
             nextendoCfgItem->setValue("Nº Série: Oculto");
-            util::showDialogBoxInfo(
-                "Número de Série ocultado novamente!\n\n"
-                "• /exosphere.ini -> blank_prodinfo_emummc=1\n\n"
-                "Reinicie o Switch para aplicar.");
+            dialog->close([]() {
+                util::showDialogBoxInfo(
+                    "Número de Série ocultado novamente!\n\n"
+                    "• /exosphere.ini -> blank_prodinfo_emummc=1\n\n"
+                    "Reinicie o Switch para aplicar.");
+            });
         });
         dialog->setCancelable(true);
         dialog->open();

@@ -336,6 +336,7 @@ namespace download {
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
                     curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
+                    curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
                     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
                     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
                     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
@@ -430,6 +431,7 @@ namespace download {
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
                     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
                     curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
+                    curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
                     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
                     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
                     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);

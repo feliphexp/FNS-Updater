@@ -119,7 +119,6 @@ void CheatsTab::removeAllCheats()
         dialog->close();
     });
     dialog->addButton("menus/common/yes"_i18n, [dialog](brls::View* view) {
-        dialog->close();
         int removed = 0;
         std::error_code ec;
         std::string contentsPath = util::getContentsPath();
@@ -132,7 +131,9 @@ void CheatsTab::removeAllCheats()
                 }
             }
         }
-        util::showDialogBoxInfo(fmt::format("menus/cheats/removed_done"_i18n, removed));
+        dialog->close([removed]() {
+            util::showDialogBoxInfo(fmt::format("menus/cheats/removed_done"_i18n, removed));
+        });
     });
     dialog->setCancelable(true);
     dialog->open();

@@ -118,29 +118,32 @@ void AmsTab::CreateGithubPackItems(const std::string& apiUrl, const std::string&
                             brls::Application::crash("menus/errors/mariko_payload_missing"_i18n);
                         }
                         else {
-                            // Pergunta o modo de instalacao NA THREAD PRINCIPAL (nunca dentro da thread de extracao!)
+                            // Pergunta o modo de instalacao NA THREAD PRINCIPAL e aguarda close() terminar via callback!
                             brls::Dialog* modeDlg = new brls::Dialog(
                                 fmt::format(
                                     "Escolha o modo de instalação para {} ({}):\n\n"
-                                    "• Atualização Normal: atualiza os arquivos mantendo seus overlays e módulos.\n"
+                                    "• Atualização Normal: atualiza o pacote mantendo seus overlays e módulos.\n"
                                     "• Instalação Limpa (Recomendado ao trocar de pacote): limpa /atmosphere, /bootloader e /switch/.overlays, preservando jogos, emuNAND, saves e /config.",
                                     packName, relName));
                             modeDlg->addButton("Atualização Normal", [this, modeDlg, relName, url, sizeMB, packName, body, operation](brls::View* v) {
-                                modeDlg->close();
-                                CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, false);
+                                modeDlg->close([this, relName, url, sizeMB, packName, body, operation]() {
+                                    CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, false);
+                                });
                             });
                             modeDlg->addButton("Instalação Limpa", [this, modeDlg, relName, url, sizeMB, packName, body, operation](brls::View* v) {
-                                modeDlg->close();
-                                brls::Dialog* confirmClean = new brls::Dialog("menus/utils/clean_install_confirm"_i18n);
-                                confirmClean->addButton("menus/common/no"_i18n, [confirmClean](brls::View* v2) {
-                                    confirmClean->close();
+                                modeDlg->close([this, relName, url, sizeMB, packName, body, operation]() {
+                                    brls::Dialog* confirmClean = new brls::Dialog("menus/utils/clean_install_confirm"_i18n);
+                                    confirmClean->addButton("menus/common/no"_i18n, [confirmClean](brls::View* v2) {
+                                        confirmClean->close();
+                                    });
+                                    confirmClean->addButton("menus/common/yes"_i18n, [this, confirmClean, relName, url, sizeMB, packName, body, operation](brls::View* v2) {
+                                        confirmClean->close([this, relName, url, sizeMB, packName, body, operation]() {
+                                            CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, true);
+                                        });
+                                    });
+                                    confirmClean->setCancelable(true);
+                                    confirmClean->open();
                                 });
-                                confirmClean->addButton("menus/common/yes"_i18n, [this, confirmClean, relName, url, sizeMB, packName, body, operation](brls::View* v2) {
-                                    confirmClean->close();
-                                    CreateStagedFrames("menus/common/download"_i18n + relName, url, sizeMB, packName, body, operation, erista, true);
-                                });
-                                confirmClean->setCancelable(true);
-                                confirmClean->open();
                             });
                             modeDlg->setCancelable(true);
                             modeDlg->open();
