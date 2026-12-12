@@ -23,6 +23,13 @@ ChangelogPage::ChangelogPage() : AppletFrame(true, true)
         "\u2605 Nova aba exclusiva 'Homebrews FNS' com download e instalação em 1 clique dos projetos de FNS Oficial no GitHub (FNS-TV, FNS-Doctor, FNS-Album, FNS-DVR e FNS-Deck).\n"
         "\u2605 Mantidas todas as funções de Firmware (Daybreak), Traduções, Mods e Ferramentas.");
 
+    verTitles.push_back("v3.5.0 — Integração Nativa com FNS-Pack");
+    changes.push_back(
+        "\u2605 Suporte oficial ao FNS-Pack (feliphexp/FNS-Pack) em destaque no topo da aba Pacotes CFW com seleção autenticada TLS + SHA-256 + PK31/fusee.\n"
+        "\u2605 Detecção automática do FNS-Pack instalado no painel inicial (lendo /config/fns-pack/manifest.json e bootlogo_fns.bmp).\n"
+        "\u2605 Perfis verificados fns-pack-1.0.0-ams-1.12.3-pkg3 e fns-pack-1.0.0-pkg3 com proteção total do executável FNS-Updater, emuMMC, saves e bootloader.\n"
+        "\u2605 Compatibilidade completa com CardsNX, NXToggle, 90DNS Tester e tema Midnight Violet do FNS-Pack.");
+
     for (int i = verTitles.size() - 1; i >= 0; i--) {
         listItem = new brls::ListItem(verTitles[i]);
         std::string change = changes[i];

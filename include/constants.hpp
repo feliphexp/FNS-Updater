@@ -14,8 +14,10 @@ constexpr const char GITHUB_USER[] = "feliphexp";
 constexpr const bool SHOW_GNX = false;
 
 /*
-FONTES DE PACOTES CFW (KEFIR & OH! QUE BACAN) E HOMEBREWS FNS
+FONTES DE PACOTES CFW (FNS-PACK, KEFIR & CNX) E HOMEBREWS FNS
 */
+constexpr const char FNS_PACK_RELEASES_URL[] = "https://api.github.com/repos/feliphexp/FNS-Pack/releases?per_page=5";
+constexpr const char FNS_PACK_MANIFEST_PATH[] = "/config/fns-pack/manifest.json";
 constexpr const char KEFIR_RELEASES_URL[] = "https://api.github.com/repos/rashevskyv/kefir/releases?per_page=5";
 constexpr const char OQB_RELEASES_URL[] = "https://api.github.com/repos/ohquebacan/OQB-HATS-PACK/releases?per_page=8";
 constexpr const char HATS_RELEASES_URL[] = "https://api.github.com/repos/sthetix/HATS/releases?per_page=5";

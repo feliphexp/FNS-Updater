@@ -54,7 +54,7 @@ AmsTab::AmsTab(const nlohmann::json& nxlinks, const bool erista) : brls::List()
     this->description = new brls::Label(
         brls::LabelStyle::DESCRIPTION,
         fmt::format(
-            "Migração Segura CNX ↔ Kefir (emuMMC existente • TLS + SHA-256 + PK31/fusee + Recuperação Hekate)\n"
+            "Migração Segura FNS-Pack ↔ CNX ↔ Kefir (emuMMC existente • TLS + SHA-256 + PK31/fusee + Recuperação Hekate)\n"
             "• HOS: {}  |  AMS: {}  |  Pacote: {}\n"
             "• Modelo: {}  |  {}  |  Energia: {}\n"
             "• Status do Gate: {}",
@@ -78,7 +78,15 @@ void AmsTab::willAppear(bool resetState)
     // Secao 0: Estado explicito da transacao ativa (Preparado / Pronto p/ testar / Confirmado / Restaurado / Pendente)
     this->RenderActiveTransactionSection();
 
-    // Secao 1: Kefir (rashevskyv/kefir) — selecao autenticada estrita
+    // Secao 1: FNS Pack Oficial (feliphexp/FNS-Pack) — destaque no topo com selecao autenticada estrita
+    this->addView(new brls::Header("\u2605 FNS Pack Oficial (feliphexp/FNS-Pack) — Seleção Autenticada"));
+    this->addView(new brls::Label(
+        brls::LabelStyle::DESCRIPTION,
+        "Pacote oficial da FNS Oficial (Atmosphère 1.12.3 + splash IA 'FNS Pack' + Hekate PT-BR + CardsNX + 90DNS Tester + anti-ban emuMMC). Exige release estável, asset exato FNS-Pack-<versão>.zip e SHA-256 validado.",
+        true));
+    this->CreateAuthenticatedPackItems(FNS_PACK_RELEASES_URL, migration::PackKind::FNSPack, "FNS-Pack", 5);
+
+    // Secao 2: Kefir (rashevskyv/kefir) — selecao autenticada estrita
     this->addView(new brls::Header("Kefir (rashevskyv/kefir) — Seleção Autenticada"));
     this->addView(new brls::Label(
         brls::LabelStyle::DESCRIPTION,
@@ -98,14 +106,14 @@ void AmsTab::willAppear(bool resetState)
     this->addView(new brls::Header("Outros Pacotes (Fora do Escopo de Migração Segura)"));
     brls::ListItem* scopeInfo = new brls::ListItem(
         "Oh! Qué Bacán / HATS Pack — Indisponível no fluxo legado",
-        "O primeiro escopo suporta somente CNX e Kefir estáveis com emuMMC, validação PK31/fusee e recuperação offline pelo Hekate.");
+        "O fluxo seguro suporta somente FNS-Pack, CNX e Kefir estáveis com emuMMC, validação PK31/fusee e recuperação offline pelo Hekate.");
     scopeInfo->setValue("Bloqueado");
     scopeInfo->setHeight(LISTITEM_HEIGHT + 24);
     scopeInfo->getClickEvent()->subscribe([](brls::View* view) {
         util::showDialogBoxInfo(
             "Para proteger seu console contra erros 'Incorrect fusee version!' e 'Unknown pkg1 version', "
             "caminhos legados sem verificação TLS/SHA-256/PK31 foram desativados.\n\n"
-            "Escopo atual verificado: CNX 23.5.0-3 e Kefir 943 (com emuMMC existente).");
+            "Escopo atual verificado: FNS-Pack 1.0.0-AMS-1.12.3, CNX 23.5.0-3 e Kefir 943 (com emuMMC existente).");
     });
     this->addView(scopeInfo);
 }
@@ -281,6 +289,22 @@ void AmsTab::CreateAuthenticatedPackItems(const std::string& apiUrl, migration::
         FNS_CA_BUNDLE_PATH);
 
     if (!httpRes.ok) {
+        if (httpRes.httpCode == 404 && kind == migration::PackKind::FNSPack) {
+            brls::ListItem* pendingItem = new brls::ListItem(
+                "FNS-Pack — Nenhuma release publicada ainda no GitHub",
+                "Publique uma release estável em github.com/feliphexp/FNS-Pack (ex: FNS-Pack-1.0.0-AMS-1.12.3.zip) para listar aqui.");
+            pendingItem->setValue("Aguardando");
+            pendingItem->setHeight(LISTITEM_HEIGHT + 24);
+            pendingItem->getClickEvent()->subscribe([](brls::View* view) {
+                util::showDialogBoxInfo(
+                    "O repositório github.com/feliphexp/FNS-Pack ainda não possui uma release publicada.\n\n"
+                    "Assim que você publicar uma tag/release pelo GitHub Actions do FNS-Pack "
+                    "(FNS-Pack-1.0.0-AMS-1.12.3.zip ou FNS-Pack-1.0.0.zip), ela aparecerá automaticamente aqui "
+                    "com validação TLS + SHA-256 + PK31/fusee.");
+            });
+            this->addView(pendingItem);
+            return;
+        }
         brls::ListItem* errItem = new brls::ListItem(
             fmt::format("\uE150 Falha TLS/API ao consultar {}", packLabel),
             fmt::format("[{}] {}", httpRes.errorCode, httpRes.errorMessage));

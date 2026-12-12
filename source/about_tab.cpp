@@ -7,6 +7,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <json.hpp>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,28 @@ namespace {
     {
         std::error_code ec;
 
+        if (std::filesystem::exists(FNS_PACK_MANIFEST_PATH, ec)) {
+            std::ifstream mf(FNS_PACK_MANIFEST_PATH);
+            if (mf.is_open()) {
+                nlohmann::json j = nlohmann::json::parse(mf, nullptr, false);
+                if (!j.is_discarded() && j.contains("pack_version") && j["pack_version"].is_string()) {
+                    std::string ver = j["pack_version"].get<std::string>();
+                    ver = util::trim(ver);
+                    if (!ver.empty()) {
+                        size_t dashPos = ver.find("-AMS-");
+                        if (dashPos != std::string::npos) {
+                            ver = ver.substr(0, dashPos);
+                        }
+                        return "FNS-Pack " + ver;
+                    }
+                }
+            }
+            return "FNS-Pack";
+        }
+        if (std::filesystem::exists("/bootloader/res/bootlogo_fns.bmp", ec)) {
+            return "FNS-Pack";
+        }
+
         if (std::filesystem::exists("/switch/kefir-updater", ec) || std::filesystem::exists("/kefir_version", ec)) {
             std::string ver = util::readFile("/kefir_version");
             ver = util::trim(ver);
@@ -36,6 +59,7 @@ namespace {
             std::string line;
             while (std::getline(f, line)) {
                 std::string upper = util::upperCase(line);
+                if (upper.find("FNS - CFW") != std::string::npos || upper.find("FNS-PACK") != std::string::npos) return "FNS-Pack";
                 if (upper.find("KEFIR") != std::string::npos) return "Kefir Pack";
                 if (upper.find("OQB") != std::string::npos || upper.find("BACAN") != std::string::npos) return "Oh! Qué Bacán";
                 if (upper.find("GMPACK") != std::string::npos || upper.find("CNX") != std::string::npos) {

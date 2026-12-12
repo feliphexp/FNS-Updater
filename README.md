@@ -8,7 +8,7 @@
   ![Nintendo Switch](https://img.shields.io/badge/Nintendo%20Switch-Homebrew-7C3AED?style=for-the-badge&logo=nintendoswitch&logoColor=white)
   ![License](https://img.shields.io/badge/License-GPL--3.0-9333EA?style=for-the-badge)
   ![Author](https://img.shields.io/badge/Criador-FNS%20Oficial-C084FC?style=for-the-badge)
-  ![Version](https://img.shields.io/badge/Versão-v3.4.1-6D28D9?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Versão-v3.5.0-6D28D9?style=for-the-badge)
 
 </div>
 
@@ -22,7 +22,7 @@ O **FNS Updater** é um homebrew para **Nintendo Switch** (Atmosphère) desenvol
 
 ## Migração Segura CNX ↔ Kefir (Escopo e Segurança)
 
-> **Escopo inicial:** somente **CNX** (`CostelaCNX/CNX`) e **Kefir** (`rashevskyv/kefir`) estáveis, em consoles com **emuMMC existente** (por arquivos ou por partição). A migração atua **apenas nos arquivos gerenciados do microSD** — atualizações de HOS, Daybreak, AutoRCM, escrita de NAND e alterações de partição ficam fora desse fluxo.
+> **Escopo:** **FNS-Pack** (`feliphexp/FNS-Pack`), **CNX** (`CostelaCNX/CNX`) e **Kefir** (`rashevskyv/kefir`) estáveis, em consoles com **emuMMC existente** (por arquivos ou por partição). A migração atua **apenas nos arquivos gerenciados do microSD** — atualizações de HOS, Daybreak, AutoRCM, escrita de NAND e alterações de partição ficam fora desse fluxo.
 
 ### Garantias Implementadas
 
@@ -44,6 +44,7 @@ O **FNS Updater** é um homebrew para **Nintendo Switch** (Atmosphère) desenvol
      cal0blank=1
      ```
 4. **Perfis Verificados de Referência:**
+   - **`fns-pack-1.0.0-ams-1.12.3-pkg3`** / **`fns-pack-1.0.0-pkg3`** — `feliphexp/FNS-Pack` (`FNS-Pack-1.0.0-AMS-1.12.3.zip` / `FNS-Pack-1.0.0.zip`, AMS `1.12.3` com splash IA `"FNS Pack"`, Hekate PT-BR v6.5.5, CardsNX v2.2, 90DNS Tester, Exosphere + DNS.MITM, rota `pkg3=` + `emummcforce=1`).
    - **`cnx-23.5.0-3-pkg3`** — `CostelaCNX/CNX` tag `23.5.0-3` (`CNX.23.5.0-3.zip`, AMS `1.12.2`, HOS `<= 23.5.0`, rota `pkg3=` + `emummcforce=1`).
    - **`kefir-943-pkg3`** — `rashevskyv/kefir` tag `943` (`kefir943.zip` padrão 4 GB, AMS `1.12.3`, HOS `<= 23.6.0`, rota `pkg3=` + `emummcforce=1`; não promove `hekate_ipl_.ini` nem dispara scripts do TegraExplorer; em HOS `> 23.5.0` exige preparação separada do Hekate/`emummc.kipm` adaptado antes da migração).
 

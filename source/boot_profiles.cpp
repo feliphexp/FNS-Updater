@@ -82,11 +82,61 @@ bool hasPrefixPath(const std::string& lowerPath, const std::string& lowerPrefix)
     return false;
 }
 
+std::string stripLeadingV(const std::string& tag)
+{
+    if (tag.size() > 1 && (tag[0] == 'v' || tag[0] == 'V')) {
+        return tag.substr(1);
+    }
+    return tag;
+}
+
 }  // namespace
 
 const std::vector<BootProfile>& getVerifiedBootProfiles()
 {
     static const std::vector<BootProfile> profiles = {
+        BootProfile{
+            /*profileId=*/"fns-pack-1.0.0-ams-1.12.3-pkg3",
+            /*packKind=*/PackKind::FNSPack,
+            /*repo=*/"feliphexp/FNS-Pack",
+            /*supportedTag=*/"1.0.0-AMS-1.12.3",
+            /*expectedAssetName=*/"FNS-Pack-1.0.0-AMS-1.12.3.zip",
+            /*referenceZipSha256=*/"",
+            /*expectedAmsVersion=*/"1.12.3",
+            /*maxHosMajor=*/23,
+            /*maxHosMinor=*/6,
+            /*maxHosMicro=*/0,
+            /*testBootRoute=*/BootRouteKind::Pkg3EmummcForce,
+            /*requireIdenticalEmbeddedFusee=*/true,
+            /*forbid8gbVariantMix=*/true,
+            /*requiresAdaptedHekateAbove2350=*/true,
+            /*adaptedUpdateBinSha256=*/"d8cd25e8851d5621243dd5f303e3caa3e06a14d02fda0c87849ad611738b7d4c",
+            /*adaptedEmummcKipmSha256=*/"a33167321f1796714e990b3422dd701ef35e04b5485bdb2d39c665f25f10f77e",
+            /*testIniRelPath=*/FNS_TEST_BOOT_INI_REL,
+            /*testSectionName=*/FNS_TEST_BOOT_SECTION,
+            /*notes=*/"FNS Pack Oficial 1.0.0-AMS-1.12.3 (AMS 1.12.3 com splash IA 'FNS Pack', Hekate PT-BR v6.5.5, CardsNX v2.2, 90DNS Tester, Exosphere + DNS.MITM, pkg3 + emummcforce=1)."
+        },
+        BootProfile{
+            /*profileId=*/"fns-pack-1.0.0-pkg3",
+            /*packKind=*/PackKind::FNSPack,
+            /*repo=*/"feliphexp/FNS-Pack",
+            /*supportedTag=*/"1.0.0",
+            /*expectedAssetName=*/"FNS-Pack-1.0.0.zip",
+            /*referenceZipSha256=*/"",
+            /*expectedAmsVersion=*/"1.12.3",
+            /*maxHosMajor=*/23,
+            /*maxHosMinor=*/6,
+            /*maxHosMicro=*/0,
+            /*testBootRoute=*/BootRouteKind::Pkg3EmummcForce,
+            /*requireIdenticalEmbeddedFusee=*/true,
+            /*forbid8gbVariantMix=*/true,
+            /*requiresAdaptedHekateAbove2350=*/true,
+            /*adaptedUpdateBinSha256=*/"d8cd25e8851d5621243dd5f303e3caa3e06a14d02fda0c87849ad611738b7d4c",
+            /*adaptedEmummcKipmSha256=*/"a33167321f1796714e990b3422dd701ef35e04b5485bdb2d39c665f25f10f77e",
+            /*testIniRelPath=*/FNS_TEST_BOOT_INI_REL,
+            /*testSectionName=*/FNS_TEST_BOOT_SECTION,
+            /*notes=*/"FNS Pack Oficial v1.0.0 (AMS 1.12.3 com splash IA 'FNS Pack', Hekate PT-BR v6.5.5, CardsNX v2.2, 90DNS Tester, Exosphere + DNS.MITM, pkg3 + emummcforce=1)."
+        },
         BootProfile{
             /*profileId=*/"cnx-23.5.0-3-pkg3",
             /*packKind=*/PackKind::CNX,
@@ -135,8 +185,9 @@ const std::vector<BootProfile>& getVerifiedBootProfiles()
 
 const BootProfile* findVerifiedProfile(PackKind kind, const std::string& tag)
 {
+    std::string normTag = (kind == PackKind::FNSPack) ? stripLeadingV(tag) : tag;
     for (const auto& p : getVerifiedBootProfiles()) {
-        if (p.packKind == kind && p.supportedTag == tag) {
+        if (p.packKind == kind && p.supportedTag == normTag) {
             return &p;
         }
     }
@@ -160,12 +211,13 @@ PackOperationDescriptor matchGithubReleaseToDescriptor(
 {
     PackOperationDescriptor desc;
     desc.kind = kind;
-    desc.repo = (kind == PackKind::CNX) ? "CostelaCNX/CNX" :
+    desc.repo = (kind == PackKind::FNSPack) ? "feliphexp/FNS-Pack" :
+                (kind == PackKind::CNX) ? "CostelaCNX/CNX" :
                 (kind == PackKind::Kefir) ? "rashevskyv/kefir" : "";
     desc.supported = false;
 
-    if (kind != PackKind::CNX && kind != PackKind::Kefir) {
-        desc.blockReason = "Escopo de migração segura suporta apenas CNX e Kefir estáveis.";
+    if (kind != PackKind::FNSPack && kind != PackKind::CNX && kind != PackKind::Kefir) {
+        desc.blockReason = "Escopo de migração segura suporta apenas FNS-Pack, CNX e Kefir estáveis.";
         return desc;
     }
 
@@ -202,7 +254,10 @@ PackOperationDescriptor matchGithubReleaseToDescriptor(
     }
 
     std::string expectedAsset;
-    if (kind == PackKind::CNX) {
+    if (kind == PackKind::FNSPack) {
+        expectedAsset = "FNS-Pack-" + stripLeadingV(desc.tag) + ".zip";
+    }
+    else if (kind == PackKind::CNX) {
         expectedAsset = "CNX." + desc.tag + ".zip";
     }
     else {
@@ -288,7 +343,7 @@ PackOperationDescriptor matchGithubReleaseToDescriptor(
     if (!profile) {
         desc.blockReason =
             "Versão/layout '" + packKindToString(kind) + " " + desc.tag +
-            "' ainda não está validado nos perfis de migração segura (perfis verificados: CNX 23.5.0-3 e Kefir 943).";
+            "' ainda não está validado nos perfis de migração segura (perfis verificados: FNS-Pack 1.0.0-AMS-1.12.3, CNX 23.5.0-3 e Kefir 943).";
         return desc;
     }
 
@@ -383,9 +438,13 @@ PreflightInfo collectPreflightInfo(const std::string& rootPath, const std::strin
     if (fileExists(kipmPath)) crypto::sha256FileHex(kipmPath, info.activeEmummcKipmSha256);
 
     // Identifica pacote instalado por arquivos reais (sem depender apenas de cnx.txt)
-    if (fileExists(joinRootRel(rootPath, "switch/kefir-updater/kefir-updater.nro")) ||
-        fileExists(joinRootRel(rootPath, "kefir_version")) ||
-        fileExists(joinRootRel(rootPath, "bootloader/bootlogo_kefir.bmp"))) {
+    if (fileExists(joinRootRel(rootPath, "config/fns-pack/manifest.json")) ||
+        fileExists(joinRootRel(rootPath, "bootloader/res/bootlogo_fns.bmp"))) {
+        info.detectedPack = "FNS-Pack";
+    }
+    else if (fileExists(joinRootRel(rootPath, "switch/kefir-updater/kefir-updater.nro")) ||
+             fileExists(joinRootRel(rootPath, "kefir_version")) ||
+             fileExists(joinRootRel(rootPath, "bootloader/bootlogo_kefir.bmp"))) {
         info.detectedPack = "Kefir";
     }
     else if (fileExists(joinRootRel(rootPath, "cnx.txt")) ||
@@ -716,6 +775,15 @@ bool isAllowedDestinationForProfile(
         return true;
     }
 
+    if (profile.packKind == PackKind::FNSPack &&
+        (hasPrefixPath(lo, "config/fns-pack") ||
+         hasPrefixPath(lo, "config/ultrahand") ||
+         hasPrefixPath(lo, "switch/cardsnx") ||
+         hasPrefixPath(lo, "switch/nxtoggle") ||
+         hasPrefixPath(lo, "switch/90dns-tester") ||
+         hasPrefixPath(lo, "switch/homenx-video"))) {
+        return true;
+    }
     if (profile.packKind == PackKind::CNX && lo == "cnx.txt") {
         return true;
     }
@@ -743,6 +811,12 @@ bool isAllowedZipEntryForStaging(
         return false;
     }
 
+    // FNS-Pack inclui FNS-Updater.nro no ZIP completo para instalacoes limpas no microSD.
+    // Durante migracao pelo proprio FNS-Updater, o arquivo pode entrar no staging isolado,
+    // mas JAMAIS sobrescreve o executavel em execucao gracas a isProtectedPath() / isAllowedDestinationForProfile().
+    bool isFnsPackBundledUpdater =
+        (profile.packKind == PackKind::FNSPack && lo == "switch/fns-updater/fns-updater.nro");
+
     // Bloqueia colisoes vindas do ZIP contra dados do usuario, a propria homebrew e o recuperador!
     if (hasPrefixPath(lo, "emummc") ||
         hasPrefixPath(lo, "nintendo") ||
@@ -751,13 +825,13 @@ bool isAllowedZipEntryForStaging(
         hasPrefixPath(lo, "backup") ||
         hasPrefixPath(lo, "_fns_backup_cfw") ||
         hasPrefixPath(lo, "config/fns-updater") ||
-        hasPrefixPath(lo, "switch/fns-updater") ||
+        (!isFnsPackBundledUpdater && hasPrefixPath(lo, "switch/fns-updater")) ||
         lo == "bootloader/payloads/fns_recovery.bin") {
         reasonOut = "ZIP contém colisão proibida com área protegida: " + norm;
         return false;
     }
 
-    if (!selfNroPath.empty() && lo == toLowerAscii(normalizeRel(selfNroPath))) {
+    if (!isFnsPackBundledUpdater && !selfNroPath.empty() && lo == toLowerAscii(normalizeRel(selfNroPath))) {
         reasonOut = "ZIP tenta colidir com o executável do FNS-Updater: " + norm;
         return false;
     }

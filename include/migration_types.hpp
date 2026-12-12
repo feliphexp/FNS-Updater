@@ -9,6 +9,7 @@ namespace migration {
 
 enum class PackKind {
     Unknown = 0,
+    FNSPack,
     CNX,
     Kefir,
     OQB,
@@ -60,20 +61,22 @@ enum class EmummcType {
 inline std::string packKindToString(PackKind k)
 {
     switch (k) {
-        case PackKind::CNX:   return "CNX";
-        case PackKind::Kefir: return "Kefir";
-        case PackKind::OQB:   return "OQB";
-        case PackKind::HATS:  return "HATS";
-        default:              return "Unknown";
+        case PackKind::FNSPack: return "FNS-Pack";
+        case PackKind::CNX:     return "CNX";
+        case PackKind::Kefir:   return "Kefir";
+        case PackKind::OQB:     return "OQB";
+        case PackKind::HATS:    return "HATS";
+        default:                return "Unknown";
     }
 }
 
 inline PackKind packKindFromString(const std::string& s)
 {
-    if (s == "CNX")   return PackKind::CNX;
-    if (s == "Kefir") return PackKind::Kefir;
-    if (s == "OQB")   return PackKind::OQB;
-    if (s == "HATS")  return PackKind::HATS;
+    if (s == "FNS-Pack") return PackKind::FNSPack;
+    if (s == "CNX")      return PackKind::CNX;
+    if (s == "Kefir")    return PackKind::Kefir;
+    if (s == "OQB")      return PackKind::OQB;
+    if (s == "HATS")     return PackKind::HATS;
     return PackKind::Unknown;
 }
 

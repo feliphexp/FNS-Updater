@@ -320,6 +320,26 @@ int main(int argc, char** argv)
         unknownVer["assets"][0]["name"] = "CNX.24.0.0-1.zip";
         auto dUnk = migration::matchGithubReleaseToDescriptor(migration::PackKind::CNX, unknownVer);
         check(!dUnk.supported && !dUnk.blockReason.empty(), "Unknown release version blocked with explicit reason");
+
+        // FNS-Pack release matching (accepts both leading 'v' and bare tag)
+        nlohmann::ordered_json validFnsPack = {
+            {"tag_name", "v1.0.0-AMS-1.12.3"}, {"name", "FNS-Pack v1.0.0-AMS-1.12.3"}, {"draft", false}, {"prerelease", false},
+            {"assets", nlohmann::ordered_json::array({{
+                {"id", 900001}, {"name", "FNS-Pack-1.0.0-AMS-1.12.3.zip"}, {"size", 170000000},
+                {"browser_download_url", "https://github.com/feliphexp/FNS-Pack/releases/download/v1.0.0-AMS-1.12.3/FNS-Pack-1.0.0-AMS-1.12.3.zip"},
+                {"digest", "sha256:666750b8bfb200a3e160f4506bbb85b66dad1d0d45542e1e698a5881ff992e38"}
+            }})}
+        };
+        auto dFnsOk = migration::matchGithubReleaseToDescriptor(migration::PackKind::FNSPack, validFnsPack);
+        check(dFnsOk.supported && dFnsOk.bootProfileId == "fns-pack-1.0.0-ams-1.12.3-pkg3",
+              "Valid FNS-Pack v1.0.0-AMS-1.12.3 release selected");
+
+        nlohmann::ordered_json validFnsV1 = validFnsPack;
+        validFnsV1["tag_name"] = "v1.0.0";
+        validFnsV1["assets"][0]["name"] = "FNS-Pack-1.0.0.zip";
+        auto dFnsV1 = migration::matchGithubReleaseToDescriptor(migration::PackKind::FNSPack, validFnsV1);
+        check(dFnsV1.supported && dFnsV1.bootProfileId == "fns-pack-1.0.0-pkg3",
+              "Valid FNS-Pack v1.0.0 release selected");
     }
 
     // ------------------------------------------------------------------
@@ -559,6 +579,67 @@ int main(int argc, char** argv)
         auto delOk = migration::deleteTransactionBackup(sd.string(), prep.txId, true, noCb);
         check(delOk.ok && fs::exists(sd / "_fns_backup_cfw/legacy_marker.txt"),
               "Backup deletion succeeds after Confirmed and preserves legacy /_fns_backup_cfw/");
+    }
+
+    // Test 4E: CNX -> FNS-Pack end-to-end migration (protects running FNS-Updater.nro & detects FNS-Pack)
+    {
+        fs::path fnsZipPath = tmpRoot / "FNS-Pack-1.0.0-AMS-1.12.3.zip";
+        buildStoredZip(fnsZipPath.string(), {
+            {"atmosphere/package3", kefirPkg3},
+            {"atmosphere/stratosphere.romfs", strBytes("FNSPACK_STRATOSPHERE_1123")},
+            {"bootloader/payloads/fusee.bin", kefirFusee},
+            {"payload.bin", strBytes("FNSPACK_PAYLOAD_MUST_NOT_OVERWRITE_DURING_MIGRATION")},
+            {"exosphere.ini", strBytes("[exosphere]\nblank_prodinfo_emummc=1\n")},
+            {"atmosphere/hosts/emummc.txt", strBytes("127.0.0.1 *nintendo.*\n")},
+            {"atmosphere/hosts/default.txt", strBytes("127.0.0.1 *nintendo.*\n")},
+            {"config/fns-pack/manifest.json", strBytes("{\"pack_name\":\"FNS-Pack\",\"pack_version\":\"1.0.0-AMS-1.12.3\"}")},
+            {"switch/CardsNX/bin/cardsnx.nro", strBytes("CARDSNX_NRO")},
+            {"switch/NXToggle/NXToggle.nro", strBytes("NXTOGGLE_NRO")},
+            {"switch/90DNS-Tester/Switch_90DNS_tester.nro", strBytes("90DNS_NRO")},
+            {"switch/FNS-Updater/FNS-Updater.nro", strBytes("BUNDLED_UPDATER_MUST_NOT_OVERWRITE_RUNNING_SELF")}
+        });
+        std::string fnsZipSha;
+        uint64_t fnsZipSize = 0;
+        crypto::sha256FileHex(fnsZipPath.string(), fnsZipSha, &fnsZipSize);
+
+        migration::PackOperationDescriptor fnsDesc;
+        fnsDesc.kind = migration::PackKind::FNSPack;
+        fnsDesc.repo = "feliphexp/FNS-Pack";
+        fnsDesc.displayName = "FNS-Pack 1.0.0-AMS-1.12.3";
+        fnsDesc.tag = "v1.0.0-AMS-1.12.3";
+        fnsDesc.assetId = 900001;
+        fnsDesc.assetName = "FNS-Pack-1.0.0-AMS-1.12.3.zip";
+        fnsDesc.downloadUrl = "https://github.com/feliphexp/FNS-Pack/releases/download/v1.0.0-AMS-1.12.3/FNS-Pack-1.0.0-AMS-1.12.3.zip";
+        fnsDesc.expectedBytes = fnsZipSize;
+        fnsDesc.expectedSha256 = fnsZipSha;
+        fnsDesc.bootProfileId = "fns-pack-1.0.0-ams-1.12.3-pkg3";
+        fnsDesc.bootRoute = migration::BootRouteKind::Pkg3EmummcForce;
+        fnsDesc.supported = true;
+        fnsDesc.cleanMigration = true;
+
+        fs::path sd = tmpRoot / "sd_fnspack_migrate";
+        setupMockSdCard(sd, cnxPkg3, cnxFusee);
+        auto pre = makeMockPreflight(sd, 23, 5, 0);
+
+        auto prep = migration::prepareMigration(sd.string(), fnsDesc, pre, selfNro, noCb, 2ULL << 30, "", fnsZipPath.string());
+        check(prep.ok && prep.resultingPhase == migration::MigrationPhase::PreparedForApply,
+              "FNS-Pack prepare succeeds even with bundled FNS-Updater.nro in ZIP");
+
+        migration::FaultInjector allowApply; allowApply.allowApplyOverrideForTests = true;
+        auto app = migration::applyTransaction(sd.string(), prep.txId, pre, selfNro, noCb, allowApply);
+        auto postPre = makeMockPreflight(sd, 23, 5, 0);
+
+        std::ifstream selfIn(sd / "switch/FNS-Updater/FNS-Updater.nro", std::ios::binary);
+        std::string selfContent((std::istreambuf_iterator<char>(selfIn)), std::istreambuf_iterator<char>());
+
+        check(app.ok && app.resultingPhase == migration::MigrationPhase::ReadyToTest &&
+              postPre.detectedPack == "FNS-Pack" &&
+              fs::exists(sd / "config/fns-pack/manifest.json") &&
+              fs::exists(sd / "switch/CardsNX/bin/cardsnx.nro") &&
+              fs::exists(sd / "switch/NXToggle/NXToggle.nro") &&
+              fs::exists(sd / "switch/90DNS-Tester/Switch_90DNS_tester.nro") &&
+              selfContent == "FNS_UPDATER_SELF_NRO",
+              "FNS-Pack apply installs manifest/CardsNX/90DNS, detects FNS-Pack, and protects running FNS-Updater.nro");
     }
 
     fs::remove_all(tmpRoot);

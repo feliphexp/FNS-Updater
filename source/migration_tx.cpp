@@ -742,7 +742,7 @@ MigrationResult prepareMigration(
         res.resultingPhase = MigrationPhase::Blocked;
         res.summary = "Pacote bloqueado na seleção.";
         res.detail = descriptorIn.blockReason.empty() ? "Perfil ou versão não suportado." : descriptorIn.blockReason;
-        res.recommendedAction = "Selecione uma release estável com perfil verificado (CNX 23.5.0-3 ou Kefir 943).";
+        res.recommendedAction = "Selecione uma release estável com perfil verificado (FNS-Pack 1.0.0-AMS-1.12.3, CNX 23.5.0-3 ou Kefir 943).";
         writeStructuredDiagnosticLog(rootPath, nullptr, &preflight, res);
         return res;
     }
