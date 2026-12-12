@@ -4,15 +4,19 @@
 #include <json.hpp>
 #include <string>
 
+#include "migration_types.hpp"
+
 class AmsTab : public brls::List
 {
 private:
-    brls::ListItem* listItem;
-    brls::Label* description;
-    bool erista;
+    brls::ListItem* listItem = nullptr;
+    brls::Label* description = nullptr;
+    bool erista = false;
     bool loaded = false;
-    void CreateStagedFrames(const std::string& text, const std::string& url, const int& size, const std::string& pack, const std::string& body, const std::string& operation, bool erista, bool cleanInstall = false);
-    void CreateGithubPackItems(const std::string& apiUrl, const std::string& packName, int maxItems, bool oneZipPerRelease, const std::string& ignoreTag = "");
+
+    void RenderActiveTransactionSection();
+    void CreateAuthenticatedPackItems(const std::string& apiUrl, migration::PackKind kind, const std::string& packLabel, int maxItems);
+    void CreateStagedFrames(const migration::PackOperationDescriptor& descriptor);
 
 public:
     AmsTab(const nlohmann::json& nxlinks, const bool erista = true);

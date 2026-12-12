@@ -10,7 +10,7 @@ IPL_LOAD_ADDR := 0x40008000
 
 ################################################################################
 
-TARGET := app_rcm
+TARGET := fns_recovery
 BUILDDIR := build
 OUTPUTDIR := output
 SOURCEDIR = bootloader
@@ -22,7 +22,7 @@ VPATH += $(dir $(wildcard ./$(BDKDIR)/)) $(dir $(wildcard ./$(BDKDIR)/*/)) $(dir
 # Main and graphics.
 OBJS = $(addprefix $(BUILDDIR)/$(TARGET)/, \
 	start.o exception_handlers.o \
-	main.o heap.o \
+	main.o fns_recovery.o heap.o \
 	gfx.o \
 )
 

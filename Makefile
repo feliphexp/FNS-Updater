@@ -160,15 +160,17 @@ all: $(BUILD)
 $(ROMFS):
 	@[ -d $@ ] || mkdir -p $@
 	@echo Merging ROMFS...
+	@test -f "$(CURDIR)/$(ROMFS)/certs/cacert.pem" || (echo "ERROR: Missing trusted CA bundle $(CURDIR)/$(ROMFS)/certs/cacert.pem" && exit 1)
 	@cp -ruf $(CURDIR)/$(BOREALIS_PATH)/resources/i18n/. $(CURDIR)/$(ROMFS)/i18n/
 	@cp -ruf $(CURDIR)/$(ROMFS)/i18n/zh-CN/. $(CURDIR)/$(ROMFS)/i18n/zh-Hans/
 	@cp -ruf $(CURDIR)/$(ROMFS)/i18n/zh-TW/. $(CURDIR)/$(ROMFS)/i18n/zh-Hant/
 	@rm -rf $(CURDIR)/$(ROMFS)/i18n/*/installer.json $(CURDIR)/$(ROMFS)/i18n/*/main.json $(CURDIR)/$(ROMFS)/i18n/*/popup.json $(CURDIR)/$(ROMFS)/i18n/*/custom_layout.json
 	@if [ -f "$(DEVKITARM)/base_rules" ]; then \
 		$(MAKE) -C $(CURDIR)/app-rcm -f $(CURDIR)/app-rcm/Makefile && \
-		cp $(CURDIR)/app-rcm/output/app_rcm.bin $(CURDIR)/$(ROMFS)/app_rcm.bin; \
+		cp $(CURDIR)/app-rcm/output/fns_recovery.bin $(CURDIR)/$(ROMFS)/fns_recovery.bin && \
+		sha256sum $(CURDIR)/$(ROMFS)/fns_recovery.bin > $(CURDIR)/$(ROMFS)/fns_recovery.sha256; \
 	else \
-		echo "Skipping app-rcm build (devkitARM not installed); using existing romfs app_rcm.bin if present."; \
+		echo "WARNING: devkitARM not installed; fns_recovery.bin not built. Direct migration apply remains gated."; \
 	fi
 	@$(MAKE) -C $(CURDIR)/app-forwarder -f $(CURDIR)/app-forwarder/Makefile
 	@cp $(CURDIR)/app-forwarder/app-forwarder.nro $(CURDIR)/$(ROMFS)/app-forwarder.nro

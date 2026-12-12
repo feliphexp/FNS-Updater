@@ -13,10 +13,12 @@
 #include <thread>
 #include <vector>
 
+#include "boot_profiles.hpp"
 #include "current_cfw.hpp"
 #include "download.hpp"
 #include "fs.hpp"
 #include "main_frame.hpp"
+#include "migration_tx.hpp"
 #include "progress_event.hpp"
 #include "safe_zip.hpp"
 #include "utils.hpp"
@@ -46,9 +48,28 @@ namespace extract {
             };
             return cb;
         }
+        migration::ProgressCallbacks makeMigrationCallbacks()
+        {
+            migration::ProgressCallbacks cb;
+            cb.onProgress = [](int current, int total, const std::string& phase) {
+                ProgressEvent::instance().setTotalCount(0);
+                ProgressEvent::instance().setTotalSteps(total > 0 ? total : 1);
+                ProgressEvent::instance().setStep(current);
+                if (!phase.empty()) {
+                    ProgressEvent::instance().setPhaseText(phase);
+                }
+            };
+            cb.shouldCancel = []() -> bool {
+                return ProgressEvent::instance().getInterupt();
+            };
+            cb.onYield = []() {
+                svcSleepThread(500000ULL);
+            };
+            return cb;
+        }
     }  // namespace
 
-    void installCfwPack(const std::string& zipPath, bool fullClean, bool isErista)
+    migration::MigrationResult prepareCfwMigration(const migration::PackOperationDescriptor& descriptor)
     {
         s64 freeStorage = 0;
         uint64_t freeBytes = 0;
@@ -56,29 +77,67 @@ namespace extract {
             freeBytes = static_cast<uint64_t>(freeStorage);
         }
 
-        const std::string stagingDir = fmt::format(CONFIG_PATH, BASE_FOLDER_NAME) + "staging";
-        const std::string backupDir  = "/_fns_backup_cfw";
-        const std::string logPath    = fmt::format(CONFIG_PATH, BASE_FOLDER_NAME) + "last_update.log";
-
-        auto cb = makeSwitchCallbacks();
-        safezip::ExtractResult res = safezip::installCfwPackSafely(
-            zipPath,
+        migration::PreflightInfo preflight = migration::collectPreflightInfo(ROOT_PATH, FNS_RECOVERY_ROMFS_PATH);
+        auto cb = makeMigrationCallbacks();
+        migration::MigrationResult res = migration::prepareMigration(
             ROOT_PATH,
-            stagingDir,
-            backupDir,
+            descriptor,
+            preflight,
             util::getCurrentNroPath(),
-            fullClean,
-            isErista,
-            freeBytes,
             cb,
-            logPath);
+            freeBytes,
+            FNS_CA_BUNDLE_PATH);
 
-        if (!res.success && !res.cancelled) {
-            if (!res.errorMessage.empty()) {
-                ProgressEvent::instance().setErrorDetail(res.errorMessage);
-            }
-            ProgressEvent::instance().setStatusCode(res.httpLikeError > 0 ? res.httpLikeError : 500);
+        if (!res.ok && !res.cancelled) {
+            ProgressEvent::instance().setErrorDetail(res.summary + "\n" + res.detail);
+            ProgressEvent::instance().setStatusCode(res.httpStatus > 399 ? res.httpStatus : 500);
         }
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+        return res;
+    }
+
+    migration::MigrationResult restoreCfwTransaction(const std::string& txId)
+    {
+        auto cb = makeMigrationCallbacks();
+        migration::MigrationResult res = migration::restoreTransaction(
+            ROOT_PATH,
+            txId,
+            util::getCurrentNroPath(),
+            cb);
+        if (!res.ok) {
+            ProgressEvent::instance().setErrorDetail(res.summary + "\n" + res.detail);
+            ProgressEvent::instance().setStatusCode(500);
+        }
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+        return res;
+    }
+
+    migration::MigrationResult deleteCfwTransactionBackup(const std::string& txId, bool explicitUserConfirmation)
+    {
+        auto cb = makeMigrationCallbacks();
+        migration::MigrationResult res = migration::deleteTransactionBackup(
+            ROOT_PATH,
+            txId,
+            explicitUserConfirmation,
+            cb);
+        if (!res.ok) {
+            ProgressEvent::instance().setErrorDetail(res.summary + "\n" + res.detail);
+            ProgressEvent::instance().setStatusCode(423);
+        }
+        ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
+        return res;
+    }
+
+    void installCfwPack(const std::string& zipPath, bool fullClean, bool isErista)
+    {
+        (void)zipPath;
+        (void)fullClean;
+        (void)isErista;
+        // Caminho legado bloqueado por seguranca: exige descritor autenticado e fluxo transacional.
+        ProgressEvent::instance().setErrorDetail(
+            "O caminho legado de instalação direta de CFW foi bloqueado por segurança. "
+            "Use a migração autenticada CNX ↔ Kefir com validação PK31/fusee e recuperação pelo Hekate.");
+        ProgressEvent::instance().setStatusCode(423);
         ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());
     }
 

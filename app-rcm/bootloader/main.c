@@ -22,6 +22,7 @@
 #include <memory_map.h>
 
 #include "config.h"
+#include "fns_recovery.h"
 #include <display/di.h>
 #include <gfx_utils.h>
 #include "gfx/logos.h"
@@ -748,95 +749,31 @@ void ipl_main()
 
     gfx_clear_grey(0x1B);
     display_backlight_brightness(150, 1000);
-    WPRINTF("Executando payload atualizador RCM...\n");
 
-    FRESULT res = FR_OK;
+    // Novo recuperador offline transacional (substitui o caminho legado cleaninstall.flag / payload.bin.apg)
+    // Nunca altera payload.bin, boot.dat, boot.ini, bootloader/update.bin nem o conjunto Hekate/Nyx.
+    fns_recovery_main();
 
+    // Retorna ao menu do Hekate preservado (sem autoboot e sem substituir payload.bin)
     if (sd_mount()) {
-        // clean install? delete everything but emuMMC and Emutendo folders
-        const char* filename = "/cleaninstall.flag";
-        if (f_stat(filename, NULL) == FR_OK)
-        {
-            //reading cleaninstall file to get the app name
-/*
-            FIL fil;
-            FRESULT res;
-            res = f_open(&fil, filename, FA_READ);
-            if (!res)
-                while (f_gets(appName, sizeof appName, &fil))
-                    break;
-            f_close(&fil);
-*/
+        if (f_stat("bootloader/update.bin", NULL) == FR_OK)
+            launch_payload("bootloader/update.bin", false);
 
-            //removing flag file
-            f_unlink(filename);
+        if (f_stat("payload.bin", NULL) == FR_OK)
+            launch_payload("payload.bin", false);
 
-            //cleaning up the SD
-            res = performCleanup();
+        if (f_stat("atmosphere/reboot_payload.bin", NULL) == FR_OK)
+            launch_payload("atmosphere/reboot_payload.bin", false);
 
-            //checking wheter the cleanup was successfull
-            if (res == FR_OK)
-            {
-                if (finishUpdate() == FR_OK)
-                {
-                    WPRINTF("Tudo pronto! continuando...\n");
-                    msleep(500);
-                }
-                else
-                {
-                    EPRINTF("\nFalha ao mover arquivos do novo pacote!\n\n");
-                    WPRINTF("Procure assistencia tecnica ou reconfigure");
-                    WPRINTF("seu microSD manualmente.");
-                    WPRINTF("Processo interrompido!");
-
-                    // Halt BPMP in case of errors.
-                    halt();
-                }
-            }
-            else
-            {
-                EPRINTF("\nFalha ao executar limpeza!\n\n");
-                WPRINTF("Verifique se o console inicia corretamente.");
-                WPRINTF("Se ele não iniciar procure assistencia ou");
-                WPRINTF("configure seu microSD manualmente.");
-                WPRINTF("Processo interrompido!");
-
-                // Halt BPMP in case of errors.
-                halt();
-            }
-        }
-
-/*
-        WPRINTF("Pressione uma tecla...");
-        msleep(1000);
-        btn_wait();
-        power_set_state(POWER_OFF);
-*/
-
-        if (f_stat("atmosphere/fusee-secondary.bin.apg", NULL) == FR_OK)
-            easy_rename("atmosphere/fusee-secondary.bin.apg", "atmosphere/fusee-secondary.bin");
-        if (f_stat("sept/payload.bin.apg", NULL) == FR_OK)
-            easy_rename("sept/payload.bin.apg", "sept/payload.bin");
-        if (f_stat("atmosphere/stratosphere.romfs.apg", NULL) == FR_OK)
-            easy_rename("atmosphere/stratosphere.romfs.apg", "atmosphere/stratosphere.romfs");
-        if (f_stat("atmosphere/package3.apg", NULL) == FR_OK)
-            easy_rename("atmosphere/package3.apg", "atmosphere/package3");
-
-        // If the console is a patched or Mariko unit
-        if (h_cfg.t210b01 || h_cfg.rcm_patched) {
-            easy_rename("payload.bin.apg", "payload.bin");
-            power_set_state(POWER_OFF_REBOOT);
-        }
-        else {
-            if (f_stat("bootloader/update.bin", NULL) == FR_OK)
-                launch_payload("bootloader/update.bin", false);
-
-            if (f_stat("atmosphere/reboot_payload.bin", NULL) == FR_OK)    
-                launch_payload("atmosphere/reboot_payload.bin", false);
-
-            EPRINTF("Falha ao executar o payload!");
-        }
+        sd_end();
     }
+
+    if (h_cfg.t210b01 || h_cfg.rcm_patched) {
+        power_set_state(POWER_OFF_REBOOT);
+    }
+
+    EPRINTF("Nao foi possivel relancar o Hekate automaticamente.\n");
+    WPRINTF("Segure POWER para desligar e reinicie pelo Hekate.");
 
     // Halt BPMP if we managed to get out of execution.
     halt();

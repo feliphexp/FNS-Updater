@@ -13,7 +13,13 @@
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
 
-WorkerPage::WorkerPage(brls::StagedAppletFrame* frame, const std::string& text, worker_func_t worker_func, const bool& isUpdating) : frame(frame), workerFunc(worker_func), text(text)
+WorkerPage::WorkerPage(
+    brls::StagedAppletFrame* frame,
+    const std::string& text,
+    worker_func_t worker_func,
+    const bool& isUpdating,
+    std::shared_ptr<migration::MigrationResult> explicitTxResult)
+    : frame(frame), text(text), allowCancel(!isUpdating), workerFunc(worker_func), explicitResult(std::move(explicitTxResult))
 {
     this->icon = (new brls::Image("romfs:/gui_icon.png"));
 
@@ -27,7 +33,7 @@ WorkerPage::WorkerPage(brls::StagedAppletFrame* frame, const std::string& text, 
     this->button = new brls::Button(brls::ButtonStyle::REGULAR);
     this->button->setParent(this);
 
-    if (!isUpdating)
+    if (this->allowCancel)
     {
         this->registerAction("menus/common/cancel"_i18n, brls::Key::B, [this] {
             ProgressEvent::instance().setInterupt(true);
@@ -67,7 +73,31 @@ void WorkerPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned hei
             appletSetMediaPlaybackState(false);
             this->draw_page = false;
 
-            if (ProgressEvent::instance().getInterupt()) {
+            // Quando ha resultado explicito de transacao, progresso completo e HTTP < 400 sao insuficientes:
+            // exige explicitResult->ok == true para avancar de estagio!
+            if (this->explicitResult != nullptr) {
+                if (this->explicitResult->cancelled || ProgressEvent::instance().getInterupt()) {
+                    brls::Application::popView();
+                }
+                else if (!this->explicitResult->ok) {
+                    std::string msg = fmt::format(
+                        "[{}] {}\n\nEstado: {}\n{}\n\nAção recomendada:\n{}\n\nLog: {}",
+                        this->explicitResult->errorCode.empty() ? "MIGRATION_ERROR" : this->explicitResult->errorCode,
+                        this->explicitResult->summary.empty() ? "Operação interrompida." : this->explicitResult->summary,
+                        migration::phaseToDisplayPtBr(this->explicitResult->resultingPhase),
+                        this->explicitResult->detail,
+                        this->explicitResult->recommendedAction.empty()
+                            ? "Consulte /config/fns-updater/last_update.log em Ferramentas."
+                            : this->explicitResult->recommendedAction,
+                        this->explicitResult->logPath.empty() ? FNS_LAST_UPDATE_LOG : this->explicitResult->logPath);
+                    brls::Application::crash(msg);
+                }
+                else {
+                    ProgressEvent::instance().setStatusCode(0);
+                    frame->nextStage();
+                }
+            }
+            else if (ProgressEvent::instance().getInterupt()) {
                 brls::Application::popView();
             }
             else if (ProgressEvent::instance().getStatusCode() > 399) {
@@ -116,10 +146,9 @@ void WorkerPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned hei
 
 void WorkerPage::layout(NVGcontext* vg, brls::Style* style, brls::FontStash* stash)
 {
-    //page icon
     this->icon->setWidth(52);
     this->icon->setHeight(52);
-	this->icon->setBoundaries(style->AppletFrame.imageLeftPadding, style->AppletFrame.imageTopPadding, style->AppletFrame.imageSize, style->AppletFrame.imageSize);
+    this->icon->setBoundaries(style->AppletFrame.imageLeftPadding, style->AppletFrame.imageTopPadding, style->AppletFrame.imageSize, style->AppletFrame.imageSize);
     this->icon->invalidate(true);
 
     this->label->setWidth(roundf((float)this->width * style->CrashFrame.labelWidth));
@@ -144,6 +173,11 @@ void WorkerPage::doWork()
             this->workerFunc();
     }
     catch (...) {
+        if (this->explicitResult != nullptr) {
+            this->explicitResult->ok = false;
+            this->explicitResult->errorCode = "UNHANDLED_EXCEPTION";
+            this->explicitResult->summary = "Exceção interna durante a operação.";
+        }
         ProgressEvent::instance().setStatusCode(500);
     }
     ProgressEvent::instance().setStep(ProgressEvent::instance().getMax());

@@ -3,11 +3,13 @@
 #include <filesystem>
 #include <fstream>
 
+#include "boot_profiles.hpp"
 #include "changelog_page.hpp"
 #include "icons_page.hpp"
 #include "confirm_page.hpp"
 #include "extract.hpp"
 #include "fs.hpp"
+#include "migration_tx.hpp"
 #include "net_page.hpp"
 #include "utils.hpp"
 #include "worker_page.hpp"
@@ -169,83 +171,166 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
     });
     this->addView(sysmodBtn);
 
-    // Restaurar Backup Anterior do Pacote CFW (/_fns_backup_cfw/)
-    std::error_code bakEc;
-    bool hasCfwBackup = std::filesystem::exists("/_fns_backup_cfw", bakEc);
-    brls::ListItem* restoreBakBtn = new brls::ListItem(
-        "\u2605 Restaurar Backup Anterior do Pacote CFW",
-        "Restaura o pacote anterior salvo automaticamente em /_fns_backup_cfw/ antes da última troca");
-    restoreBakBtn->setValue(hasCfwBackup ? "Disponível" : "Sem backup");
-    restoreBakBtn->setHeight(LISTITEM_HEIGHT + 20);
-    restoreBakBtn->getClickEvent()->subscribe([erista](brls::View* view) {
-        std::error_code ec;
-        if (!std::filesystem::exists("/_fns_backup_cfw", ec)) {
-            util::showDialogBoxInfo("Nenhum backup anterior foi encontrado em /_fns_backup_cfw/.\nO backup é criado automaticamente sempre que você troca ou atualiza o pacote.");
+    // Estado da Migracao Segura e Backups Verificados (/config/fns-updater/tx/) + Backup Legado (/_fns_backup_cfw/)
+    migration::ActiveTxSummary txSum = migration::inspectActiveTransaction(ROOT_PATH, util::getCurrentNroPath());
+
+    brls::ListItem* txStatusBtn = new brls::ListItem(
+        "\u2605 Estado da Migração & Recuperação (SHA-256)",
+        txSum.hasTx
+            ? fmt::format("ID: {} | Estado: {} | Backup: {:.1f} MB",
+                txSum.txId,
+                migration::phaseToDisplayPtBr(txSum.phase),
+                static_cast<double>(txSum.txBackupBytes) / 1048576.0)
+            : "Nenhuma transação em /config/fns-updater/tx/. Recuperação offline disponível via Hekate → Payloads → fns_recovery.bin.");
+    txStatusBtn->setValue(txSum.hasTx ? migration::phaseToDisplayPtBr(txSum.phase) : "Sem pendência");
+    txStatusBtn->setHeight(LISTITEM_HEIGHT + 24);
+    txStatusBtn->getClickEvent()->subscribe([txSum](brls::View* view) {
+        if (!txSum.hasTx) {
+            util::showDialogBoxInfo(
+                "Nenhuma transação registrada em /config/fns-updater/tx/.\n\n"
+                "Fluxo seguro:\n"
+                "1. Preparar no FNS-Updater (download TLS + SHA-256 + PK31 + backup)\n"
+                "2. Abrir Hekate → Payloads → fns_recovery.bin para aplicar ou restaurar\n"
+                "3. Iniciar emuMMC em More Configs → [FNS - Testar emuMMC]\n"
+                "4. Conferir o 'E' na versão do sistema e confirmar no FNS-Updater.");
             return;
         }
-        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
-        stagedFrame->setTitle("Restaurar Backup Anterior");
-        stagedFrame->addStage(new ConfirmPage(
-            stagedFrame,
-            "Deseja restaurar o pacote CFW anterior salvo em /_fns_backup_cfw/?\n\n"
-            "• Restaura bootloader, atmosphere e módulos anteriores\n"
-            "• Preserva jogos, saves, emuNAND e /config\n\n"
-            "Pressione 'Continuar' para restaurar."));
-        stagedFrame->addStage(new WorkerPage(
-            stagedFrame,
-            "Restaurando backup anterior…",
-            []() { extract::restoreCfwBackup(); }));
-        stagedFrame->addStage(new ConfirmPage(
-            stagedFrame,
-            "Backup anterior restaurado com sucesso!\n\nPressione 'Continuar' para reiniciar o console.",
-            false, true, erista));
-        brls::Application::pushView(stagedFrame);
+        util::showDialogBoxInfo(fmt::format(
+            "Transação: {}\nEstado: {}\nPacote: {}\nPerfil: {}\nJournal A/B: {} (seq={})\nPlano: {}\nBackup: {} ({:.1f} MB)\n\n"
+            "• Para restaurar com Atmosphère indisponível: Hekate → Payloads → fns_recovery.bin\n{}",
+            txSum.txId,
+            migration::phaseToDisplayPtBr(txSum.phase),
+            txSum.targetDisplayName.empty() ? "N/A" : txSum.targetDisplayName,
+            txSum.profileId.empty() ? "N/A" : txSum.profileId,
+            txSum.journalValid ? "Válido" : "Inválido",
+            txSum.journal.seq,
+            txSum.planValid ? "Válido" : "Inválido",
+            txSum.backupValid ? "SHA-256 OK" : "Pendente/Inválido",
+            static_cast<double>(txSum.txBackupBytes) / 1048576.0,
+            txSum.lastErrorMessage.empty() ? "" : ("\nÚltimo detalhe: " + txSum.lastErrorMessage)));
     });
-    this->addView(restoreBakBtn);
+    this->addView(txStatusBtn);
 
-    // Apagar Backup Anterior do Pacote CFW (libera espaco no SD apos confirmar que tudo deu certo)
-    brls::ListItem* deleteBakBtn = new brls::ListItem(
-        "Apagar Backup do Pacote Anterior (Liberar Espaço)",
-        "Remove /_fns_backup_cfw/ depois que você confirmar que o novo pacote iniciou e funcionou perfeitamente");
-    deleteBakBtn->setValue(hasCfwBackup ? "Apagar" : "Sem backup");
-    deleteBakBtn->setHeight(LISTITEM_HEIGHT + 20);
-    deleteBakBtn->getClickEvent()->subscribe([](brls::View* view) {
-        std::error_code ec;
-        if (!std::filesystem::exists("/_fns_backup_cfw", ec)) {
-            util::showDialogBoxInfo("Não há nenhum backup em /_fns_backup_cfw/ para apagar.");
-            return;
-        }
+    // Restaurar transacao ativa (mesmo motor idempotente com verificacao SHA-256!)
+    if (txSum.hasTx &&
+        (txSum.phase == migration::MigrationPhase::ReadyToTest ||
+         txSum.phase == migration::MigrationPhase::RestorePending)) {
+        brls::ListItem* restoreTxBtn = new brls::ListItem(
+            "\u2605 Restaurar Pacote Anterior (Transação Verificada)",
+            "Restaura originais, módulos quarentenados (com boot2.flag) e revalida todos os SHA-256.");
+        restoreTxBtn->setValue("Restaurar");
+        restoreTxBtn->setHeight(LISTITEM_HEIGHT + 20);
+        restoreTxBtn->getClickEvent()->subscribe([txSum](brls::View* view) {
+            auto resPtr = std::make_shared<migration::MigrationResult>();
+            brls::StagedAppletFrame* sf = new brls::StagedAppletFrame();
+            sf->setTitle("Restauração Verificada");
+            sf->addStage(new ConfirmPage(
+                sf,
+                "Restaurar o pacote anterior da transação " + txSum.txId + "?\n\n"
+                "• Revalida todos os hashes SHA-256 antes de marcar 'Pacote anterior restaurado'\n"
+                "• Preserva jogos, saves, emuMMC e alterações conflitantes do usuário."));
+            sf->addStage(new WorkerPage(
+                sf,
+                "Restaurando e verificando SHA-256…",
+                [txSum, resPtr]() {
+                    *resPtr = extract::restoreCfwTransaction(txSum.txId);
+                },
+                true,
+                resPtr));
+            sf->addStage(new ConfirmPage(
+                sf,
+                "",
+                true,
+                false,
+                true,
+                false,
+                false,
+                [resPtr]() {
+                    return fmt::format("{}\n\n{}\n\n{}", resPtr->summary, resPtr->detail, resPtr->recommendedAction);
+                }));
+            brls::Application::pushView(sf);
+        });
+        this->addView(restoreTxBtn);
+    }
 
-        uint64_t bytes = safezip::calculateDirSizeBytes("/_fns_backup_cfw");
-        double mb = static_cast<double>(bytes) / 1048576.0;
+    // Apagar backup da transacao SOMENTE quando encerrada em estado verificado (Confirmed ou Restored) + confirmacao explicita
+    if (txSum.hasTx && txSum.txBackupBytes > 0) {
+        bool canDeleteTxBak = (txSum.phase == migration::MigrationPhase::Confirmed ||
+                               txSum.phase == migration::MigrationPhase::Restored);
+        double txMb = static_cast<double>(txSum.txBackupBytes) / 1048576.0;
+        brls::ListItem* deleteTxBakBtn = new brls::ListItem(
+            "Apagar Backup da Transação (Liberar Espaço)",
+            canDeleteTxBak
+                ? fmt::format("Transação encerrada ({}). Remove backup/staging de {} ({:.1f} MB).",
+                    migration::phaseToDisplayPtBr(txSum.phase), txSum.txId, txMb)
+                : fmt::format("Bloqueado no estado '{}': só permitido após 'Troca confirmada' ou 'Pacote anterior restaurado'.",
+                    migration::phaseToDisplayPtBr(txSum.phase)));
+        deleteTxBakBtn->setValue(canDeleteTxBak ? fmt::format("{:.1f} MB", txMb) : "Bloqueado");
+        deleteTxBakBtn->setHeight(LISTITEM_HEIGHT + 22);
+        deleteTxBakBtn->getClickEvent()->subscribe([txSum, canDeleteTxBak, txMb](brls::View* view) {
+            if (!canDeleteTxBak) {
+                util::showDialogBoxInfo(
+                    "Exclusão de backup bloqueada por segurança.\n\n"
+                    "Só é permitido apagar o backup após encerrar a transação em um estado verificado "
+                    "('Troca confirmada' ou 'Pacote anterior restaurado').");
+                return;
+            }
+            auto resPtr = std::make_shared<migration::MigrationResult>();
+            brls::StagedAppletFrame* sf = new brls::StagedAppletFrame();
+            sf->setTitle("Apagar Backup da Transação");
+            sf->addStage(new ConfirmPage(
+                sf,
+                fmt::format(
+                    "Confirma explicitamente apagar o backup da transação {} ({:.1f} MB)?\n\n"
+                    "• Estado atual verificado: {}\n"
+                    "• Não apaga jogos, saves, emuMMC nem o backup legado /_fns_backup_cfw/.",
+                    txSum.txId, txMb, migration::phaseToDisplayPtBr(txSum.phase))));
+            sf->addStage(new WorkerPage(
+                sf,
+                "Apagando backup da transação…",
+                [txSum, resPtr]() {
+                    *resPtr = extract::deleteCfwTransactionBackup(txSum.txId, true);
+                },
+                false,
+                resPtr));
+            sf->addStage(new ConfirmPage(
+                sf,
+                "",
+                true,
+                false,
+                true,
+                false,
+                false,
+                [resPtr]() { return resPtr->summary + "\n\n" + resPtr->detail; }));
+            brls::Application::pushView(sf);
+        });
+        this->addView(deleteTxBakBtn);
+    }
 
-        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
-        stagedFrame->setTitle("Apagar Backup Anterior");
-        stagedFrame->addStage(new ConfirmPage(
-            stagedFrame,
-            fmt::format(
-                "Deseja apagar o backup salvo em /_fns_backup_cfw/ ({:.1f} MB)?\n\n"
-                "• Faça isso somente após confirmar que o novo pacote está funcionando bem.\n"
-                "• Isso NÃO apaga seus jogos, saves, emuNAND nem configurações atuais.",
-                mb)));
-        stagedFrame->addStage(new WorkerPage(
-            stagedFrame,
-            "Apagando backup anterior…",
-            []() {
-                extract::deleteCfwBackup();
-            }));
-        stagedFrame->addStage(new ConfirmPage(
-            stagedFrame,
-            fmt::format("Backup apagado com sucesso!\n\nAproximadamente {:.1f} MB foram liberados no cartão microSD.", mb),
-            true));
-        brls::Application::pushView(stagedFrame);
-    });
-    this->addView(deleteBakBtn);
+    // Backup Legado (/_fns_backup_cfw/) — preservado separadamente com identificacao clara de limitacoes!
+    if (txSum.hasLegacyBackup) {
+        double legMb = static_cast<double>(txSum.legacyBackupBytes) / 1048576.0;
+        brls::ListItem* legacyBakBtn = new brls::ListItem(
+            "Backup Legado (/_fns_backup_cfw/) — Preservado",
+            fmt::format("Cópia legada ({:.1f} MB) sem manifesto SHA-256 nem journal. Nunca é apagada automaticamente.", legMb));
+        legacyBakBtn->setValue("Legado");
+        legacyBakBtn->setHeight(LISTITEM_HEIGHT + 22);
+        legacyBakBtn->getClickEvent()->subscribe([legMb](brls::View* view) {
+            util::showDialogBoxInfo(fmt::format(
+                "Backup Legado encontrado em /_fns_backup_cfw/ ({:.1f} MB).\n\n"
+                "Limitações conhecidas desta cópia legada:\n"
+                "• Foi criada antes da migração transacional (sem plano nem verificação SHA-256).\n"
+                "• Pode não conter flags boot2.flag originais.\n"
+                "• O FNS-Updater preserva essa pasta intacta e não a apaga automaticamente em novas operações.",
+                legMb));
+        });
+        this->addView(legacyBakBtn);
+    }
 
     // Log de auditoria da ultima atualizacao de pacote CFW
     brls::ListItem* lastLogBtn = new brls::ListItem(
-        "Ver Log da Última Atualização CFW",
-        "Mostra a auditoria CRC32, package3, fusee.bin e payload.bin (/config/fns-updater/last_update.log)");
+        "Ver Log Estruturado de Migração CFW",
+        "Mostra ID da transação, tag, asset, hashes esperados/observados, HOS e diagnóstico (/config/fns-updater/last_update.log)");
     lastLogBtn->setValue("Abrir");
     lastLogBtn->setHeight(LISTITEM_HEIGHT + 20);
     lastLogBtn->getClickEvent()->subscribe([](brls::View* view) {
@@ -341,33 +426,6 @@ ToolsTab::ToolsTab(const std::string& tag, bool erista) : brls::List()
         });
         icons->setHeight(LISTITEM_HEIGHT);
         this->addView(icons);
-
-        brls::ListItem* forceCleanInstall = new brls::ListItem("\uE150 Forçar arquivo de instalação limpa - NAO USE!");
-        forceCleanInstall->getClickEvent()->subscribe([](brls::View* view) {
-            util::createCleanInstallFile();
-			util::showDialogBoxInfo("Agora use a opção 'Reiniciar no Payload RCM' para testar a 'Instalação Limpa'.");
-        });
-        forceCleanInstall->setHeight(LISTITEM_HEIGHT);
-        this->addView(forceCleanInstall);
-
-        brls::ListItem* payloadRCM = new brls::ListItem("\uE150 Reiniciar no Payload RCM - NAO USE!");
-        payloadRCM->getClickEvent()->subscribe([](brls::View* view) {
-            if (util::isErista()) {
-                util::rebootToPayload(RCM_PAYLOAD_PATH);
-            }
-            else {
-                if (std::filesystem::exists(UPDATE_BIN_PATH)) {
-                    fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH_TEMP);
-                }
-                else {
-                    fs::copyFile(REBOOT_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH_TEMP);
-                }
-                fs::copyFile(RCM_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH);
-                util::shutDown(true);
-            }
-        });
-        payloadRCM->setHeight(LISTITEM_HEIGHT);
-        this->addView(payloadRCM);
 
         brls::ListItem* test = new brls::ListItem("\uE150 Versão?");
         test->getClickEvent()->subscribe([](brls::View* view) {

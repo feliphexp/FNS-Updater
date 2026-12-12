@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "constants.hpp"
+#include "migration_types.hpp"
 
 namespace extract {
     static constexpr u32 MaxTitleCount = 64000;
@@ -29,6 +30,9 @@ namespace extract {
     void extract(
         const std::string& filename, const std::string& workingPath = ROOT_PATH, int overwriteInis = 1, std::function<void()> func = []() { return; });
     void installCfwPack(const std::string& zipPath, bool fullClean, bool isErista);
+    migration::MigrationResult prepareCfwMigration(const migration::PackOperationDescriptor& descriptor);
+    migration::MigrationResult restoreCfwTransaction(const std::string& txId);
+    migration::MigrationResult deleteCfwTransactionBackup(const std::string& txId, bool explicitUserConfirmation);
     void restoreCfwBackup();
     void deleteCfwBackup();
     int extractCheats(const std::string& filename, bool onlyInstalled = true);

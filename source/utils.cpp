@@ -56,7 +56,10 @@ namespace util {
                 status_code = download::downloadFile(url, fmt::format(APP_FILENAME, BASE_FOLDER_NAME), OFF);
                 break;
             case contentType::ams_cfw:
-                status_code = download::downloadFile(url, fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), OFF);
+                // Caminho legado nao autenticado bloqueado para pacotes CFW (exige strictDownloadVerifiedAsset + PackOperationDescriptor)
+                ProgressEvent::instance().setErrorDetail(
+                    "Download legado de pacote CFW bloqueado: use a migração autenticada com TLS estrito e digest SHA-256.");
+                status_code = 423;
                 break;
             case contentType::translations:
                 status_code = download::downloadFile(url, fmt::format(TRANSLATIONS_ZIP_PATH, BASE_FOLDER_NAME), OFF);
@@ -87,7 +90,9 @@ namespace util {
                 //status_code = download::downloadFileFaster(json, fmt::format(FIRMWARE_FILENAME, BASE_FOLDER_NAME), OFF);
                 break;
             case contentType::ams_cfw:
-                status_code = download::downloadFileFaster(json, CFW_ROOT_PATH, OFF);
+                ProgressEvent::instance().setErrorDetail(
+                    "Download legado rápido de CFW bloqueado por segurança.");
+                status_code = 423;
                 break;
             default:
                 break;
@@ -218,8 +223,10 @@ namespace util {
             case contentType::ams_cfw: {
                 std::error_code ec;
                 std::filesystem::remove(CLEAN_INSTALL_FLAG, ec);
-                // Fluxo 100% seguro com staging isolado + verificacao CRC32 + backup O(1) em /_fns_backup_cfw/
-                extract::installCfwPack(fmt::format(AMS_FILENAME, BASE_FOLDER_NAME), fullClean, isErista());
+                // Caminho legado bloqueado para CFW: nenhuma extracao direta sem descritor autenticado e validacao PK31/fusee!
+                ProgressEvent::instance().setErrorDetail(
+                    "Extração legada direta de CFW bloqueada por segurança. Use a migração autenticada CNX ↔ Kefir.");
+                ProgressEvent::instance().setStatusCode(423);
                 break;
             }
             case contentType::translations:
@@ -624,28 +631,9 @@ MY METHODS
 
     bool getLatestCFWPack(std::string& url, std::string& packName, std::string& packURL, int& packSize, std::string& packBody)
     {
-        nlohmann::ordered_json json;
-        download::getRequest(url, json, {"accept: application/vnd.github.v3+json"});
-        if (json.find("name") != json.end())
-            packName = json["name"];
-        else
-            return false;
-        
-        if (json.find("body") != json.end())
-            packBody = json["body"];
-        else
-            return false;
-
-        json = getValueFromKey(json, "assets");
-        if (!json.empty())
-        {
-            packURL = json[0]["browser_download_url"];
-            packSize = json[0]["size"];
-        }
-        else
-            return false;
-
-        return true;
+        // Desativado: selecao de pacotes CFW nao pode escolher o primeiro asset sem TLS estrito, perfil e SHA-256.
+        (void)url; (void)packName; (void)packURL; (void)packSize; (void)packBody;
+        return false;
     }
 
     std::string getNANDType(const std::string& NAND)
@@ -724,35 +712,12 @@ MY METHODS
 
     void createCleanInstallFile()
     {
-        std::ofstream file;
-        file.open(CLEAN_INSTALL_FLAG, std::ofstream::out | std::ofstream::trunc);
-        if (file.is_open())
-            file << BASE_FOLDER_NAME << "-updater";
-        file.close();
+        // Desativado por seguranca: cleaninstall.flag legado foi substituido por transacoes journaladas em /config/fns-updater/tx/
     }
 
     void cleanCfwDirectories()
     {
-        // Limpeza segura para migracao entre pacotes (ex: CNX -> Kefir / OQB)
-        // Preserva: /emuMMC, /Nintendo, /backup, /JKSV, /switch/* (exceto .overlays), /retroarch, /config
-        std::error_code ec;
-        const std::vector<std::string> dirsToClean = {
-            "/atmosphere",
-            "/bootloader",
-            "/sept",
-            "/switch/.overlays"
-        };
-
-        for (const auto& dir : dirsToClean) {
-            if (std::filesystem::exists(dir, ec)) {
-                std::filesystem::remove_all(dir, ec);
-            }
-        }
-
-        // Remove payloads antigos soltos na raiz (preserva /payload.bin)
-        removeFileWildCardFromDirectory(ROOT_PATH, "hekate_ctcaer_");
-        std::filesystem::remove("/fusee.bin", ec);
-        std::filesystem::remove("/hbmenu.nro", ec);
+        // Desativado por seguranca: limpeza destrutiva sem backup SHA-256 verificado e quarentena foi removida.
     }
 
     bool deleteThemeFolders()

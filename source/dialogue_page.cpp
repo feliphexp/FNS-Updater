@@ -102,19 +102,11 @@ void DialoguePage_ams::instantiateButtons()
     });
 
     this->button2->getClickEvent()->subscribe([this](View* view) {
-        if (this->erista) {
-            util::rebootToPayload(RCM_PAYLOAD_PATH);
-        }
-        else {
-            if (std::filesystem::exists(UPDATE_BIN_PATH)) {
-                fs::copyFile(UPDATE_BIN_PATH, MARIKO_PAYLOAD_PATH_TEMP);
-            }
-            else {
-                fs::copyFile(REBOOT_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH_TEMP);
-            }
-            fs::copyFile(RCM_PAYLOAD_PATH, MARIKO_PAYLOAD_PATH);
-            util::shutDown(true);
-        }
+        // Caminho legado que substituia /payload.bin por app_rcm.bin desativado por seguranca.
+        // Nunca altera /payload.bin nem dispara cleaninstall.flag.
+        util::showDialogBoxInfo(
+            "O reinício via payload RCM legado (substituição de /payload.bin) foi desativado por segurança.\n\n"
+            "Use o menu Payloads do Hekate (fns_recovery.bin) para recuperação ou aplicação offline.");
         brls::Application::popView();
     });
 }

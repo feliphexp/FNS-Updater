@@ -11,7 +11,16 @@
 
 namespace i18n = brls::i18n;
 using namespace i18n::literals;
-ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text, bool done, bool reboot, bool erista, const bool& isUpdating) : done(done), reboot(reboot), erista(erista)
+ConfirmPage::ConfirmPage(
+    brls::StagedAppletFrame* frame,
+    const std::string& text,
+    bool done,
+    bool reboot,
+    bool erista,
+    const bool& isUpdating,
+    bool rebootVerified,
+    std::function<std::string()> dynamicText)
+    : done(done), reboot(reboot), erista(erista), rebootVerifiedGate(rebootVerified), dynamicTextFn(std::move(dynamicText))
 {
     this->icon = (new brls::Image("romfs:/gui_icon.png"));
 
@@ -57,6 +66,11 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
             brls::Application::popView();
         }
         else if (this->reboot) {
+            // So reinicia para teste se a verificacao do destino passou explicitamente!
+            if (!this->rebootVerifiedGate) {
+                util::showDialogBoxInfo("Reinício para teste bloqueado: a verificação final do destino ainda não foi concluída.");
+                return;
+            }
             if (this->erista) {
                 if (std::filesystem::exists(UPDATE_BIN_PATH)) {
                     util::rebootToPayload(UPDATE_BIN_PATH);
@@ -72,7 +86,7 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
                 }
             }
             else {
-                // Em Mariko/OLED/Lite, /payload.bin ja foi atualizado com o novo Hekate na extracao
+                // Em Mariko/OLED/Lite nunca substitui /payload.bin: reinicia para o Hekate ja preservado
                 util::shutDown(true);
             }
         }
@@ -89,6 +103,11 @@ ConfirmPage::ConfirmPage(brls::StagedAppletFrame* frame, const std::string& text
 
 void ConfirmPage::draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx)
 {
+    if (this->dynamicTextFn && !this->dynamicTextApplied) {
+        this->dynamicTextApplied = true;
+        this->label->setText(this->dynamicTextFn());
+        this->label->invalidate(true);
+    }
     if (!this->done) {
         auto end = std::chrono::high_resolution_clock::now();
         auto missing = std::max(1l - std::chrono::duration_cast<std::chrono::seconds>(end - start).count(), 0l);

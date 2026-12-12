@@ -62,6 +62,18 @@ constexpr const char DOWNLOAD_PATH[] = "/config/{}-updater/";
 constexpr const char CONFIG_PATH[] = "/config/{}-updater/";
 
 constexpr const char RCM_PAYLOAD_PATH[] = "romfs:/app_rcm.bin";
+constexpr const char FNS_RECOVERY_ROMFS_PATH[] = "romfs:/fns_recovery.bin";
+constexpr const char FNS_RECOVERY_SD_PATH[] = "/bootloader/payloads/fns_recovery.bin";
+constexpr const char FNS_CA_BUNDLE_PATH[] = "romfs:/certs/cacert.pem";
+constexpr const char FNS_TX_ROOT_DIR[] = "/config/fns-updater/tx";
+constexpr const char FNS_ACTIVE_TX_FILE[] = "/config/fns-updater/tx/active_tx.txt";
+constexpr const char FNS_LAST_UPDATE_LOG[] = "/config/fns-updater/last_update.log";
+constexpr const char FNS_LEGACY_BACKUP_DIR[] = "/_fns_backup_cfw";
+constexpr const char FNS_TEST_BOOT_INI_REL[] = "bootloader/ini/fns_test_emummc.ini";
+constexpr const char FNS_TEST_BOOT_SECTION[] = "FNS - Testar emuMMC";
+// Permanece false ate validacao real em console (Erista V1 + Mariko/OLED/Lite + emuMMC arquivo/particao)
+// e compilacao/verificacao do recuperador offline fns_recovery.bin em devkitARM.
+constexpr const bool FNS_MIGRATION_HARDWARE_VALIDATED = false;
 constexpr const char MARIKO_PAYLOAD_PATH[] = "/payload.bin";
 constexpr const char MARIKO_PAYLOAD_PATH_TEMP[] = "/payload.bin.apg";
 

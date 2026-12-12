@@ -9,18 +9,32 @@ namespace safezip {
 
 struct ZipEntryMeta {
     std::string name;
+    uint16_t versionMadeBy = 0;
     uint16_t compressionMethod = 0;
     uint32_t crc32 = 0;
+    uint32_t externalAttrs = 0;
     uint64_t compSize = 0;
     uint64_t uncompSize = 0;
     uint64_t localHeaderOffset = 0;
     bool isDirectory = false;
+    bool isSymlink = false;
+};
+
+struct ZipInspectOptions {
+    bool strictMode = false;  // When true: reject any unsafe path, symlink, duplicate, case collision, or limit violation
+    uint64_t maxSingleFileBytes = 256ULL * 1024ULL * 1024ULL;
+    uint64_t maxTotalUncompressedBytes = 1536ULL * 1024ULL * 1024ULL;
+    uint32_t maxEntries = 32768;
+    // Optional validator invoked on every normalized relative entry path (return false + reason to reject)
+    std::function<bool(const std::string& normPath, bool isDir, std::string& reasonOut)> pathPolicy;
 };
 
 struct ZipSummary {
     bool valid = false;
+    std::string errorCode;
     std::string error;
     uint64_t totalUncompressedBytes = 0;
+    uint64_t largestFileBytes = 0;
     std::vector<ZipEntryMeta> entries;
     bool hasPackage3 = false;
     bool hasBootloaderOrPayload = false;
@@ -41,38 +55,60 @@ struct ExtractResult {
     long httpLikeError = 0;  // 0 = OK, 415 = ZIP invalido/CRC, 423 = arquivo bloqueado, 507 = sem espaco, 500 = erro generico
     int filesExtracted = 0;
     int filesFailed = 0;
+    std::string errorCode;
     std::string errorMessage;
 };
+
+// Normaliza e valida um caminho relativo do ZIP (rejeita absoluto, drive, '..', '.', '//', NUL)
+bool normalizeZipRelativePath(const std::string& raw, std::string& normOut, bool& isDirOut, std::string& reasonOut);
 
 // Cria todos os diretorios pais sem lancar excecoes (POSIX puro)
 bool makeDirs(const std::string& dirPath);
 
 // Remove um diretorio recursivamente de forma iterativa (sem std::filesystem::remove_all, seguro em FAT32/Switch)
 bool removeDirIterative(const std::string& dirPath);
+bool removeDirIterativeYield(const std::string& dirPath, const std::function<void()>& onYield);
 
-// Copia arquivo com buffer de 64 KB (POSIX puro, sem excecoes)
+// Copia arquivo com buffer de 64 KB verificando fwrite, fflush, fsync e fclose
 bool copyFileBuffered(const std::string& srcPath, const std::string& dstPath);
 
-// Substitui dstPath de forma atomica (escreve/move via .tmp e troca)
+// Copia via .fnstmp + fflush + fsync + fclose + rename, e reabre dstPath para conferir SHA-256 no destino final!
+bool copyFileVerifiedSha256(
+    const std::string& srcPath,
+    const std::string& dstPath,
+    const std::string& expectedSha256,
+    std::string& observedSha256Out,
+    std::string& errorOut,
+    bool simulatePartialWrite = false,
+    bool simulateSyncFail = false,
+    bool simulateRenameFail = false);
+
+// Escreve buffer em memoria para dstPath via .fnstmp + fflush + fsync + fclose + rename + verificacao SHA-256
+bool writeBytesVerifiedAtomic(
+    const std::string& dstPath,
+    const uint8_t* data,
+    size_t len,
+    std::string& observedSha256Out,
+    std::string& errorOut,
+    bool simulatePartialWrite = false,
+    bool simulateSyncFail = false,
+    bool simulateRenameFail = false);
+
+// Substitui dstPath de forma atomica (escreve/move via .fnstmp com fsync e troca)
 bool moveOrCopyAtomic(const std::string& srcPath, const std::string& dstPath);
 
 // Valida e lista o Central Directory inteiro do ZIP em 1 leitura (O(N), zero seeks aleatorios)
-ZipSummary inspectZip(const std::string& zipPath);
+ZipSummary inspectZip(const std::string& zipPath, const ZipInspectOptions& opts = ZipInspectOptions{});
 
-// Extrai todas as entradas (ou filtradas por filterFn) verificando CRC32 de cada arquivo
+// Extrai todas as entradas (ou filtradas por filterFn) verificando CRC32, fsync e fechamento de cada arquivo
 ExtractResult extractZipVerified(
     const std::string& zipPath,
     const std::string& destRoot,
     const ExtractCallbacks& cb,
-    std::function<bool(const ZipEntryMeta&)> filterFn = nullptr);
+    std::function<bool(const ZipEntryMeta&)> filterFn = nullptr,
+    const ZipInspectOptions& opts = ZipInspectOptions{});
 
-// Fluxo completo e seguro de instalacao de CFW (Kefir / OQB / HATS / CNX):
-// 1) Valida ZIP e espaco livre sem tocar no sistema
-// 2) Extrai tudo com verificacao CRC32 para /config/fns-updater/staging/
-// 3) Normaliza boot (ex: Kefir hekate_ipl_.ini -> hekate_ipl.ini) e audita arquivos criticos
-// 4) Aplica arquivos comuns primeiro com progresso arquivo-a-arquivo e faz troca atomica
-//    do conjunto de boot (package3 + stratosphere.romfs + fusee.bin + bootloader + payload.bin) junto!
-// 5) Audita tamanho exato no disco e faz rollback automatico de /_fns_backup_cfw/ se algo falhar
+// Caminho legado bloqueado para migracao CNX/Kefir (exige pipeline autenticado e transacional em migration_tx)
 ExtractResult installCfwPackSafely(
     const std::string& zipPath,
     const std::string& rootPath,
@@ -85,13 +121,13 @@ ExtractResult installCfwPackSafely(
     const ExtractCallbacks& cb,
     const std::string& logPath = "");
 
-// Restaura o backup salvo em /_fns_backup_cfw/ de volta para a raiz do SD
+// Restaura o backup legado salvo em /_fns_backup_cfw/ de volta para a raiz do SD
 ExtractResult restoreBackupSafely(
     const std::string& rootPath,
     const std::string& backupDir,
     const ExtractCallbacks& cb);
 
-// Apaga o backup em /_fns_backup_cfw/ com progresso ao vivo e yield de CPU (libera espaco no SD)
+// Apaga o backup em backupDir com progresso ao vivo e yield de CPU
 ExtractResult deleteBackupSafely(
     const std::string& backupDir,
     const ExtractCallbacks& cb);

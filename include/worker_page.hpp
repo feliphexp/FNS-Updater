@@ -2,7 +2,12 @@
 
 #include <atomic>
 #include <borealis.hpp>
+#include <functional>
+#include <memory>
+#include <string>
 #include <thread>
+
+#include "migration_types.hpp"
 
 typedef std::function<void()> worker_func_t;
 
@@ -18,13 +23,20 @@ private:
     int progressValue = 0;
     bool workStarted = false;
     bool draw_page = true;
+    bool allowCancel = true;
     std::atomic<bool> workDone{false};
     brls::Image* icon = nullptr;
     std::thread* workerThread = nullptr;
     worker_func_t workerFunc;
+    std::shared_ptr<migration::MigrationResult> explicitResult;
 
 public:
-    WorkerPage(brls::StagedAppletFrame* frame, const std::string& text, worker_func_t worker_func, const bool& isUpdating = false);
+    WorkerPage(
+        brls::StagedAppletFrame* frame,
+        const std::string& text,
+        worker_func_t worker_func,
+        const bool& isUpdating = false,
+        std::shared_ptr<migration::MigrationResult> explicitTxResult = nullptr);
     ~WorkerPage();
 
     void draw(NVGcontext* vg, int x, int y, unsigned width, unsigned height, brls::Style* style, brls::FrameContext* ctx) override;

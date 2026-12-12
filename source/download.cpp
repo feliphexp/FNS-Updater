@@ -1,17 +1,23 @@
 #include "download.hpp"
 
 #include <curl/curl.h>
+#include <errno.h>
 #include <math.h>
 #include <mbedtls/base64.h>
 #include <switch.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 #include <regex>
 #include <string>
 #include <thread>
 
+#include "crypto_sha256.hpp"
 #include "fs.hpp"
 #include "progress_event.hpp"
 #include "utils.hpp"
@@ -641,6 +647,778 @@ GMPACK METHODS
                 continue;
             }
         }
+        return res;
+    }
+
+    namespace {
+        std::string toLowerAsciiStr(std::string s)
+        {
+            for (char& c : s) {
+                if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            }
+            return s;
+        }
+
+        std::string trimAsciiStr(const std::string& s)
+        {
+            size_t b = 0;
+            while (b < s.size() && (s[b] == ' ' || s[b] == '\t' || s[b] == '\r' || s[b] == '\n')) b++;
+            size_t e = s.size();
+            while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n')) e--;
+            return s.substr(b, e - b);
+        }
+
+        bool isValidHostLabelChars(const std::string& h)
+        {
+            if (h.empty() || h.front() == '.' || h.back() == '.') return false;
+            bool prevDot = false;
+            for (char c : h) {
+                bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
+                if (!ok) return false;
+                if (c == '.' && prevDot) return false;
+                prevDot = (c == '.');
+            }
+            return true;
+        }
+
+        std::string extractOrigin(const std::string& url)
+        {
+            size_t schemeEnd = url.find("://");
+            if (schemeEnd == std::string::npos) return "";
+            size_t hostStart = schemeEnd + 3;
+            size_t pathStart = url.find('/', hostStart);
+            if (pathStart == std::string::npos) return url;
+            return url.substr(0, pathStart);
+        }
+
+        std::string resolveRedirectUrl(const std::string& currentUrl, const std::string& locationRaw)
+        {
+            std::string loc = trimAsciiStr(locationRaw);
+            if (loc.empty()) return "";
+            if (loc.rfind("//", 0) == 0) {
+                return "https:" + loc;
+            }
+            if (loc.find("://") != std::string::npos) {
+                return loc;
+            }
+            std::string origin = extractOrigin(currentUrl);
+            if (origin.empty()) return "";
+            if (!loc.empty() && loc.front() == '/') {
+                return origin + loc;
+            }
+            size_t lastSlash = currentUrl.find_last_of('/');
+            if (lastSlash != std::string::npos && lastSlash > currentUrl.find("://") + 2) {
+                return currentUrl.substr(0, lastSlash + 1) + loc;
+            }
+            return origin + "/" + loc;
+        }
+
+        struct RedirectHeaderCtx {
+            std::string location;
+            int64_t contentLength = -1;
+        };
+
+        size_t StrictHeaderCallback(char* buffer, size_t size, size_t nitems, void* userdata)
+        {
+            size_t total = size * nitems;
+            auto* ctx = static_cast<RedirectHeaderCtx*>(userdata);
+            if (!ctx || !buffer || total == 0) return total;
+
+            std::string line(buffer, total);
+            size_t colon = line.find(':');
+            if (colon != std::string::npos) {
+                std::string key = toLowerAsciiStr(trimAsciiStr(line.substr(0, colon)));
+                std::string val = trimAsciiStr(line.substr(colon + 1));
+                if (key == "location") {
+                    ctx->location = val;
+                }
+                else if (key == "content-length") {
+                    try {
+                        ctx->contentLength = std::stoll(val);
+                    }
+                    catch (...) {
+                    }
+                }
+            }
+            return total;
+        }
+
+        size_t StrictStringWriteCallback(void* contents, size_t size, size_t nmemb, void* userp)
+        {
+            if (ProgressEvent::instance().getInterupt()) return 0;
+            size_t realsize = size * nmemb;
+            auto* out = static_cast<std::string*>(userp);
+            if (!out) return 0;
+            // Limita resposta JSON/texto de API a 8 MB para proteger heap do Switch
+            if (out->size() + realsize > 8U * 1024U * 1024U) return 0;
+            out->append(static_cast<const char*>(contents), realsize);
+            return realsize;
+        }
+
+        struct StrictFileStreamCtx {
+            FILE* fp = nullptr;
+            uint8_t* buf = nullptr;
+            size_t bufCap = 0;
+            size_t bufUsed = 0;
+            uint64_t bytesWritten = 0;
+            uint64_t maxAllowedBytes = 0;
+            crypto::Sha256 sha;
+            bool ioError = false;
+            bool sizeOverflow = false;
+            bool cancelled = false;
+            int lastErrno = 0;
+        };
+
+        bool flushStrictStreamBuffer(StrictFileStreamCtx* ctx)
+        {
+            if (!ctx || !ctx->fp) return false;
+            if (ctx->bufUsed == 0) return true;
+            size_t written = fwrite(ctx->buf, 1, ctx->bufUsed, ctx->fp);
+            if (written != ctx->bufUsed || ferror(ctx->fp)) {
+                ctx->ioError = true;
+                ctx->lastErrno = errno;
+                return false;
+            }
+            ctx->bufUsed = 0;
+            return true;
+        }
+
+        size_t StrictFileWriteCallback(void* contents, size_t size, size_t nmemb, void* userp)
+        {
+            auto* ctx = static_cast<StrictFileStreamCtx*>(userp);
+            if (!ctx || !ctx->fp || !ctx->buf) return 0;
+            if (ProgressEvent::instance().getInterupt()) {
+                ctx->cancelled = true;
+                return 0;
+            }
+
+            size_t realsize = size * nmemb;
+            if (realsize == 0) return 0;
+
+            if (ctx->maxAllowedBytes > 0 && ctx->bytesWritten + realsize > ctx->maxAllowedBytes) {
+                ctx->sizeOverflow = true;
+                return 0;
+            }
+
+            const uint8_t* src = static_cast<const uint8_t*>(contents);
+            ctx->sha.update(src, realsize);
+            ctx->bytesWritten += realsize;
+
+            size_t remaining = realsize;
+            size_t offset = 0;
+            while (remaining > 0) {
+                size_t space = ctx->bufCap - ctx->bufUsed;
+                if (space == 0) {
+                    if (!flushStrictStreamBuffer(ctx)) return 0;
+                    space = ctx->bufCap;
+                }
+                size_t take = std::min(remaining, space);
+                std::memcpy(ctx->buf + ctx->bufUsed, src + offset, take);
+                ctx->bufUsed += take;
+                offset += take;
+                remaining -= take;
+                if (ctx->bufUsed == ctx->bufCap) {
+                    if (!flushStrictStreamBuffer(ctx)) return 0;
+                }
+            }
+            return realsize;
+        }
+
+        void classifyCurlError(CURLcode rc, const char* errbuf, StrictHttpResult& res)
+        {
+            res.curlCode = static_cast<int>(rc);
+            std::string detail = (errbuf && errbuf[0] != '\0') ? std::string(errbuf) : std::string(curl_easy_strerror(rc));
+            std::string lower = toLowerAsciiStr(detail);
+
+            if (rc == CURLE_SSL_CACERT_BADFILE) {
+                res.errorCode = "TLS_CA_UNAVAILABLE";
+                res.errorMessage = "Bundle CA indisponível ou inválido (" + detail + ")";
+            }
+            else if (rc == CURLE_PEER_FAILED_VERIFICATION || rc == CURLE_SSL_CERTPROBLEM ||
+                     rc == CURLE_SSL_CONNECT_ERROR || rc == CURLE_SSL_CIPHER ||
+                     rc == CURLE_SSL_ISSUER_ERROR || rc == CURLE_SSL_PINNEDPUBKEYNOTMATCH) {
+                if (lower.find("subject") != std::string::npos ||
+                    lower.find("hostname") != std::string::npos ||
+                    lower.find("common name") != std::string::npos ||
+                    lower.find("altname") != std::string::npos ||
+                    lower.find("match") != std::string::npos) {
+                    res.errorCode = "TLS_HOSTNAME_MISMATCH";
+                    res.errorMessage = "Hostname do certificado TLS incompatível (" + detail + ")";
+                }
+                else {
+                    res.errorCode = "TLS_CERT_INVALID";
+                    res.errorMessage = "Certificado TLS inválido ou não confiável (" + detail + ")";
+                }
+            }
+            else if (rc == CURLE_OPERATION_TIMEDOUT || rc == CURLE_PARTIAL_FILE ||
+                     rc == CURLE_RECV_ERROR || rc == CURLE_GOT_NOTHING ||
+                     rc == CURLE_COULDNT_CONNECT || rc == CURLE_COULDNT_RESOLVE_HOST) {
+                res.errorCode = "NETWORK_INTERRUPTED";
+                res.errorMessage = "Conexão interrompida ou tempo esgotado (" + detail + ")";
+            }
+            else {
+                res.errorCode = "CURL_ERROR";
+                res.errorMessage = "Erro cURL #" + std::to_string(static_cast<int>(rc)) + ": " + detail;
+            }
+        }
+    }  // namespace
+
+    bool isAllowedGitHubHttpsUrl(const std::string& url, std::string& reasonOut, bool allowLocalhostForTests)
+    {
+        if (url.size() < 9 || toLowerAsciiStr(url.substr(0, 8)) != "https://") {
+            reasonOut = "Apenas URLs HTTPS são permitidas no fluxo de pacotes CFW.";
+            return false;
+        }
+        size_t hostStart = 8;
+        size_t pathStart = url.find('/', hostStart);
+        std::string authority = (pathStart == std::string::npos)
+            ? url.substr(hostStart)
+            : url.substr(hostStart, pathStart - hostStart);
+
+        if (authority.empty()) {
+            reasonOut = "URL sem host.";
+            return false;
+        }
+        if (authority.find('@') != std::string::npos) {
+            reasonOut = "URL com credenciais/userinfo (@) rejeitada por segurança.";
+            return false;
+        }
+
+        std::string host = authority;
+        std::string port;
+        size_t colon = authority.rfind(':');
+        if (colon != std::string::npos) {
+            host = authority.substr(0, colon);
+            port = authority.substr(colon + 1);
+            if (port.empty()) {
+                reasonOut = "Porta inválida na URL.";
+                return false;
+            }
+            for (char c : port) {
+                if (c < '0' || c > '9') {
+                    reasonOut = "Porta não numérica na URL.";
+                    return false;
+                }
+            }
+        }
+
+        host = toLowerAsciiStr(host);
+        if (allowLocalhostForTests && (host == "127.0.0.1" || host == "localhost")) {
+            return true;
+        }
+
+        if (!port.empty() && port != "443") {
+            reasonOut = "Apenas a porta HTTPS padrão (443) é permitida para GitHub/CDN.";
+            return false;
+        }
+
+        if (!isValidHostLabelChars(host)) {
+            reasonOut = "Hostname inválido na URL: " + host;
+            return false;
+        }
+
+        if (host == "api.github.com" ||
+            host == "github.com" ||
+            host == "objects.githubusercontent.com" ||
+            host == "release-assets.githubusercontent.com" ||
+            host == "codeload.github.com") {
+            return true;
+        }
+
+        const std::string suffix = ".githubusercontent.com";
+        if (host.size() > suffix.size() &&
+            host.compare(host.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            return true;
+        }
+
+        reasonOut = "Host não autorizado no fluxo de pacotes CFW: " + host;
+        return false;
+    }
+
+    bool validateCaBundlePath(const std::string& caBundlePath, std::string& errorOut)
+    {
+        if (caBundlePath.empty()) {
+            errorOut = "Caminho do bundle CA não configurado.";
+            return false;
+        }
+        FILE* fp = fopen(caBundlePath.c_str(), "rb");
+        if (!fp) {
+            errorOut = "Bundle CA ausente ou ilegível em: " + caBundlePath;
+            return false;
+        }
+        char probe[4096];
+        size_t got = fread(probe, 1, sizeof(probe) - 1, fp);
+        fclose(fp);
+        if (got == 0) {
+            errorOut = "Bundle CA vazio em: " + caBundlePath;
+            return false;
+        }
+        probe[got] = '\0';
+        if (std::strstr(probe, "-----BEGIN CERTIFICATE-----") == nullptr) {
+            errorOut = "Bundle CA sem certificados PEM válidos em: " + caBundlePath;
+            return false;
+        }
+        return true;
+    }
+
+    StrictHttpResult strictGetPage(
+        const std::string& url,
+        std::string& resBody,
+        const std::vector<std::string>& headers,
+        const std::string& caBundlePath,
+        bool allowLocalhostForTests)
+    {
+        StrictHttpResult res;
+        resBody.clear();
+
+        std::string caErr;
+        if (!validateCaBundlePath(caBundlePath, caErr)) {
+            res.errorCode = "TLS_CA_UNAVAILABLE";
+            res.errorMessage = caErr;
+            return res;
+        }
+
+        std::string currentUrl = url;
+        std::string urlErr;
+        if (!isAllowedGitHubHttpsUrl(currentUrl, urlErr, allowLocalhostForTests)) {
+            res.errorCode = "URL_NOT_ALLOWED";
+            res.errorMessage = urlErr;
+            return res;
+        }
+
+        constexpr int MAX_REDIRECTS = 6;
+        for (int hop = 0; hop <= MAX_REDIRECTS; ++hop) {
+            CURL* curl = curl_easy_init();
+            if (!curl) {
+                res.errorCode = "CURL_INIT_FAILED";
+                res.errorMessage = "Falha ao inicializar libcurl.";
+                return res;
+            }
+
+            std::string bodyChunk;
+            RedirectHeaderCtx hdrCtx;
+            char errbuf[CURL_ERROR_SIZE] = {0};
+            struct curl_slist* hdrList = nullptr;
+            for (const auto& h : headers) {
+                hdrList = curl_slist_append(hdrList, h.c_str());
+            }
+
+            curl_easy_setopt(curl, CURLOPT_URL, currentUrl.c_str());
+            if (hdrList) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrList);
+            curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
+            curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+            curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+            curl_easy_setopt(curl, CURLOPT_CAINFO, caBundlePath.c_str());
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 25L);
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+            curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
+            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, StrictStringWriteCallback);
+            curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bodyChunk);
+            curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, StrictHeaderCallback);
+            curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hdrCtx);
+
+            CURLcode rc = curl_easy_perform(curl);
+            long status = 0;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+            res.httpCode = status;
+            res.effectiveUrl = currentUrl;
+
+            if (hdrList) curl_slist_free_all(hdrList);
+            curl_easy_cleanup(curl);
+
+            if (ProgressEvent::instance().getInterupt()) {
+                res.cancelled = true;
+                res.errorCode = "USER_CANCELLED";
+                res.errorMessage = "Operação cancelada pelo usuário.";
+                return res;
+            }
+
+            if (rc != CURLE_OK) {
+                classifyCurlError(rc, errbuf, res);
+                return res;
+            }
+
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                if (hop == MAX_REDIRECTS) {
+                    res.errorCode = "REDIRECT_LIMIT_EXCEEDED";
+                    res.errorMessage = "Limite de redirecionamentos HTTPS excedido.";
+                    return res;
+                }
+                std::string nextUrl = resolveRedirectUrl(currentUrl, hdrCtx.location);
+                std::string redirErr;
+                if (nextUrl.empty() || !isAllowedGitHubHttpsUrl(nextUrl, redirErr, allowLocalhostForTests)) {
+                    res.errorCode = "REDIRECT_NOT_ALLOWED";
+                    res.errorMessage = "Redirecionamento bloqueado: " + (redirErr.empty() ? "Location ausente" : redirErr);
+                    return res;
+                }
+                currentUrl = nextUrl;
+                continue;
+            }
+
+            if (status < 200 || status >= 300) {
+                res.errorCode = "HTTP_ERROR";
+                res.errorMessage = "Servidor retornou HTTP " + std::to_string(status);
+                return res;
+            }
+
+            resBody = std::move(bodyChunk);
+            res.bytesWritten = resBody.size();
+            res.ok = true;
+            return res;
+        }
+
+        res.errorCode = "REDIRECT_LIMIT_EXCEEDED";
+        res.errorMessage = "Limite de redirecionamentos excedido.";
+        return res;
+    }
+
+    StrictHttpResult strictGetJson(
+        const std::string& url,
+        nlohmann::ordered_json& resJson,
+        const std::vector<std::string>& headers,
+        const std::string& caBundlePath,
+        bool allowLocalhostForTests)
+    {
+        resJson = nlohmann::ordered_json();
+        std::string body;
+        StrictHttpResult res = strictGetPage(url, body, headers, caBundlePath, allowLocalhostForTests);
+        if (!res.ok) return res;
+
+        if (!json::accept(body)) {
+            res.ok = false;
+            res.errorCode = "JSON_PARSE_ERROR";
+            res.errorMessage = "Resposta JSON inválida da API do GitHub.";
+            return res;
+        }
+
+        try {
+            resJson = nlohmann::ordered_json::parse(body);
+        }
+        catch (const std::exception& e) {
+            res.ok = false;
+            res.errorCode = "JSON_PARSE_ERROR";
+            res.errorMessage = std::string("Falha ao interpretar JSON: ") + e.what();
+        }
+        return res;
+    }
+
+    StrictHttpResult strictHeadContentLength(
+        const std::string& url,
+        uint64_t& contentLengthOut,
+        const std::string& caBundlePath,
+        bool allowLocalhostForTests)
+    {
+        StrictHttpResult res;
+        contentLengthOut = 0;
+
+        std::string caErr;
+        if (!validateCaBundlePath(caBundlePath, caErr)) {
+            res.errorCode = "TLS_CA_UNAVAILABLE";
+            res.errorMessage = caErr;
+            return res;
+        }
+
+        std::string currentUrl = url;
+        std::string urlErr;
+        if (!isAllowedGitHubHttpsUrl(currentUrl, urlErr, allowLocalhostForTests)) {
+            res.errorCode = "URL_NOT_ALLOWED";
+            res.errorMessage = urlErr;
+            return res;
+        }
+
+        constexpr int MAX_REDIRECTS = 6;
+        for (int hop = 0; hop <= MAX_REDIRECTS; ++hop) {
+            CURL* curl = curl_easy_init();
+            if (!curl) {
+                res.errorCode = "CURL_INIT_FAILED";
+                res.errorMessage = "Falha ao inicializar libcurl.";
+                return res;
+            }
+
+            RedirectHeaderCtx hdrCtx;
+            char errbuf[CURL_ERROR_SIZE] = {0};
+
+            curl_easy_setopt(curl, CURLOPT_URL, currentUrl.c_str());
+            curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
+            curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+            curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+            curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+            curl_easy_setopt(curl, CURLOPT_CAINFO, caBundlePath.c_str());
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+            curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
+            curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, StrictHeaderCallback);
+            curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hdrCtx);
+
+            CURLcode rc = curl_easy_perform(curl);
+            long status = 0;
+            curl_off_t cl = -1;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+            curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
+            res.httpCode = status;
+            res.effectiveUrl = currentUrl;
+            curl_easy_cleanup(curl);
+
+            if (rc != CURLE_OK) {
+                classifyCurlError(rc, errbuf, res);
+                return res;
+            }
+
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                if (hop == MAX_REDIRECTS) {
+                    res.errorCode = "REDIRECT_LIMIT_EXCEEDED";
+                    res.errorMessage = "Limite de redirecionamentos HTTPS excedido em HEAD.";
+                    return res;
+                }
+                std::string nextUrl = resolveRedirectUrl(currentUrl, hdrCtx.location);
+                std::string redirErr;
+                if (nextUrl.empty() || !isAllowedGitHubHttpsUrl(nextUrl, redirErr, allowLocalhostForTests)) {
+                    res.errorCode = "REDIRECT_NOT_ALLOWED";
+                    res.errorMessage = "Redirecionamento bloqueado em HEAD: " + redirErr;
+                    return res;
+                }
+                currentUrl = nextUrl;
+                continue;
+            }
+
+            if (status < 200 || status >= 300) {
+                res.errorCode = "HTTP_ERROR";
+                res.errorMessage = "HEAD retornou HTTP " + std::to_string(status);
+                return res;
+            }
+
+            if (cl > 0) contentLengthOut = static_cast<uint64_t>(cl);
+            else if (hdrCtx.contentLength > 0) contentLengthOut = static_cast<uint64_t>(hdrCtx.contentLength);
+            res.ok = true;
+            return res;
+        }
+        return res;
+    }
+
+    StrictHttpResult strictDownloadVerifiedAsset(
+        const std::string& url,
+        const std::string& partPath,
+        const std::string& finalPath,
+        uint64_t expectedBytes,
+        const std::string& expectedSha256Lower,
+        const std::string& caBundlePath,
+        bool allowLocalhostForTests,
+        uint64_t freeSpaceOverrideBytes)
+    {
+        StrictHttpResult res;
+
+        // 1. Sempre descarta qualquer .part antigo ou ZIP antigo desta transacao antes de iniciar
+        if (!partPath.empty()) std::remove(partPath.c_str());
+        if (!finalPath.empty()) std::remove(finalPath.c_str());
+
+        if (expectedBytes == 0 || !crypto::isValidSha256Hex(expectedSha256Lower)) {
+            res.errorCode = "DIGEST_MISSING";
+            res.errorMessage = "Descritor de download sem tamanho ou SHA-256 válido.";
+            return res;
+        }
+
+        std::string caErr;
+        if (!validateCaBundlePath(caBundlePath, caErr)) {
+            res.errorCode = "TLS_CA_UNAVAILABLE";
+            res.errorMessage = caErr;
+            return res;
+        }
+
+        std::string currentUrl = url;
+        std::string urlErr;
+        if (!isAllowedGitHubHttpsUrl(currentUrl, urlErr, allowLocalhostForTests)) {
+            res.errorCode = "URL_NOT_ALLOWED";
+            res.errorMessage = urlErr;
+            return res;
+        }
+
+        // Verifica espaco livre minimo (ZIP + margem para extracao/backup/temporarios)
+        uint64_t freeBytes = freeSpaceOverrideBytes;
+        if (freeBytes == 0) {
+            s64 sdFree = 0;
+            if (R_SUCCEEDED(fs::getFreeStorageSD(sdFree)) && sdFree > 0) {
+                freeBytes = static_cast<uint64_t>(sdFree);
+            }
+        }
+        uint64_t minRequired = expectedBytes + (64ULL * 1024ULL * 1024ULL);
+        if (freeBytes > 0 && freeBytes < minRequired) {
+            res.errorCode = "SD_NO_SPACE";
+            res.errorMessage = "Espaço insuficiente no microSD para baixar o pacote verificado.";
+            return res;
+        }
+
+        constexpr int MAX_REDIRECTS = 6;
+        for (int hop = 0; hop <= MAX_REDIRECTS; ++hop) {
+            // Limpa .part a cada tentativa/hop para jamais concatenar dados parciais
+            std::remove(partPath.c_str());
+
+            CURL* curl = curl_easy_init();
+            if (!curl) {
+                res.errorCode = "CURL_INIT_FAILED";
+                res.errorMessage = "Falha ao inicializar libcurl.";
+                return res;
+            }
+
+            // Primeiro testa se e redirect ou corpo direto; abrimos partPath antes do perform
+            FILE* fp = fopen(partPath.c_str(), "wb");
+            if (!fp) {
+                curl_easy_cleanup(curl);
+                res.errorCode = "IO_WRITE_ERROR";
+                res.errorMessage = "Não foi possível criar arquivo temporário .part em: " + partPath;
+                return res;
+            }
+
+            constexpr size_t STREAM_BUF_SIZE = 128 * 1024;
+            std::vector<uint8_t> streamBuf(STREAM_BUF_SIZE);
+            StrictFileStreamCtx streamCtx;
+            streamCtx.fp = fp;
+            streamCtx.buf = streamBuf.data();
+            streamCtx.bufCap = streamBuf.size();
+            streamCtx.maxAllowedBytes = expectedBytes + 1024ULL * 1024ULL;  // Margem de deteccao de excesso
+
+            RedirectHeaderCtx hdrCtx;
+            char errbuf[CURL_ERROR_SIZE] = {0};
+            time_old = std::chrono::steady_clock::now();
+            dlold = 0.0;
+
+            curl_easy_setopt(curl, CURLOPT_URL, currentUrl.c_str());
+            curl_easy_setopt(curl, CURLOPT_USERAGENT, API_AGENT);
+            curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+            curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+            curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+            curl_easy_setopt(curl, CURLOPT_CAINFO, caBundlePath.c_str());
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 12L);
+            curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+            curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 25L);
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+            curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
+            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, StrictFileWriteCallback);
+            curl_easy_setopt(curl, CURLOPT_WRITEDATA, &streamCtx);
+            curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, StrictHeaderCallback);
+            curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hdrCtx);
+            curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+            curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, download_progress);
+
+            CURLcode rc = curl_easy_perform(curl);
+            long status = 0;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+            res.httpCode = status;
+            res.effectiveUrl = currentUrl;
+            curl_easy_cleanup(curl);
+
+            // Descarrega buffer final, verifica fflush, fsync e fclose obrigatoriamente!
+            bool flushOk = (!streamCtx.ioError && !streamCtx.cancelled && !streamCtx.sizeOverflow && rc == CURLE_OK)
+                ? flushStrictStreamBuffer(&streamCtx)
+                : false;
+            bool fflushOk = (fflush(fp) == 0);
+            bool fsyncOk = (fsync(fileno(fp)) == 0);
+            bool ferrorFlag = (ferror(fp) != 0);
+            bool closeOk = (fclose(fp) == 0);
+            fp = nullptr;
+
+            // Trata redirecionamentos HTTPS validando estritamente cada destino
+            if (rc == CURLE_OK && (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)) {
+                std::remove(partPath.c_str());
+                if (hop == MAX_REDIRECTS) {
+                    res.errorCode = "REDIRECT_LIMIT_EXCEEDED";
+                    res.errorMessage = "Limite de redirecionamentos HTTPS excedido durante download.";
+                    return res;
+                }
+                std::string nextUrl = resolveRedirectUrl(currentUrl, hdrCtx.location);
+                std::string redirErr;
+                if (nextUrl.empty() || !isAllowedGitHubHttpsUrl(nextUrl, redirErr, allowLocalhostForTests)) {
+                    res.errorCode = "REDIRECT_NOT_ALLOWED";
+                    res.errorMessage = "Redirecionamento bloqueado: " + (redirErr.empty() ? "Location ausente" : redirErr);
+                    return res;
+                }
+                currentUrl = nextUrl;
+                continue;
+            }
+
+            if (streamCtx.cancelled || ProgressEvent::instance().getInterupt()) {
+                std::remove(partPath.c_str());
+                res.cancelled = true;
+                res.errorCode = "USER_CANCELLED";
+                res.errorMessage = "Download cancelado pelo usuário.";
+                return res;
+            }
+
+            if (streamCtx.sizeOverflow) {
+                std::remove(partPath.c_str());
+                res.bytesWritten = streamCtx.bytesWritten;
+                res.errorCode = "SIZE_MISMATCH";
+                res.errorMessage = "Tamanho recebido excedeu o esperado pela API autenticada.";
+                return res;
+            }
+
+            if (streamCtx.ioError || (rc == CURLE_OK && (!flushOk || !fflushOk || !fsyncOk || ferrorFlag || !closeOk))) {
+                std::remove(partPath.c_str());
+                res.bytesWritten = streamCtx.bytesWritten;
+                res.errorCode = "IO_WRITE_ERROR";
+                res.errorMessage = "Falha de escrita/sincronização no microSD ao gravar .part (errno=" +
+                                   std::to_string(streamCtx.lastErrno ? streamCtx.lastErrno : errno) + ").";
+                return res;
+            }
+
+            if (rc != CURLE_OK) {
+                std::remove(partPath.c_str());
+                res.bytesWritten = streamCtx.bytesWritten;
+                classifyCurlError(rc, errbuf, res);
+                return res;
+            }
+
+            if (status != 200) {
+                std::remove(partPath.c_str());
+                res.bytesWritten = streamCtx.bytesWritten;
+                res.errorCode = "HTTP_ERROR";
+                res.errorMessage = "Download retornou HTTP " + std::to_string(status) + " (esperado 200).";
+                return res;
+            }
+
+            res.bytesWritten = streamCtx.bytesWritten;
+            res.observedSha256 = streamCtx.sha.finishHex();
+
+            if (streamCtx.bytesWritten != expectedBytes) {
+                std::remove(partPath.c_str());
+                res.errorCode = "SIZE_MISMATCH";
+                res.errorMessage = "Tamanho baixado (" + std::to_string(streamCtx.bytesWritten) +
+                                   " B) difere do esperado (" + std::to_string(expectedBytes) + " B).";
+                return res;
+            }
+
+            if (res.observedSha256 != crypto::toLowerHex(expectedSha256Lower)) {
+                std::remove(partPath.c_str());
+                res.errorCode = "DIGEST_MISMATCH";
+                res.errorMessage = "SHA-256 do ZIP baixado (" + res.observedSha256 +
+                                   ") difere do digest autenticado (" + expectedSha256Lower + ").";
+                return res;
+            }
+
+            if (std::rename(partPath.c_str(), finalPath.c_str()) != 0) {
+                std::remove(partPath.c_str());
+                res.errorCode = "IO_RENAME_ERROR";
+                res.errorMessage = "Falha ao promover .part verificado para " + finalPath;
+                return res;
+            }
+
+            res.ok = true;
+            return res;
+        }
+
+        std::remove(partPath.c_str());
+        res.errorCode = "REDIRECT_LIMIT_EXCEEDED";
+        res.errorMessage = "Limite de redirecionamentos excedido.";
         return res;
     }
 }  // namespace download;
