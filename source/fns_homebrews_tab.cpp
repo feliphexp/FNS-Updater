@@ -274,6 +274,78 @@ void FnsHomebrewsTab::populateHomebrews()
     });
     this->addView(arItem);
 
+    // InputTest-Pro (Calibrador de Deadzone, Drift, Snapback, Circularidade, HD Rumble & Polling HID)
+    std::error_code itEc;
+    bool itInstalled = std::filesystem::exists("/switch/InputTest-Pro/InputTest-Pro.nro", itEc);
+    brls::ListItem* itItem = new brls::ListItem(
+        fmt::format("{}InputTest-Pro (Calibrador de Drift, Deadzone & Latência)", itInstalled ? "\u2605 " : ""),
+        "Instala App (.nro) + Companion Overlay (.ovl): polar ao vivo, drift, snapback, circularidade, HD Rumble e HID Hz");
+    itItem->setValue(itInstalled ? "menus/fns_homebrews/installed"_i18n : "menus/fns_homebrews/download"_i18n);
+    itItem->setHeight(LISTITEM_HEIGHT + 22);
+    itItem->getClickEvent()->subscribe([](brls::View* view) {
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Baixando InputTest-Pro");
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Deseja instalar o InputTest-Pro (App Principal + Companion Overlay)?\n\n"
+            "• App:     /switch/InputTest-Pro/InputTest-Pro.nro\n"
+            "• Overlay: /switch/.overlays/InputTest-Pro.ovl\n"
+            "• Perfis:  /config/inputtest-pro/\n\n"
+            "Diagnóstico completo de controles (Joy-Con, Pro, Mission Control e Hall Effect): gráfico polar, drift, snapback, circularidade 360°, HD Rumble e polling HID."));
+
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "menus/common/downloading"_i18n,
+            []() {
+                fs::createTree("/switch/InputTest-Pro/");
+                fs::createTree("/switch/.overlays/");
+                fs::createTree("/config/inputtest-pro/profiles/");
+                fs::createTree("/config/inputtest-pro/backups/");
+
+                const std::string base = fmt::format(
+                    "https://github.com/{}/InputTest-Pro/releases/latest/download/",
+                    GITHUB_USER);
+
+                auto downloadSafe = [](const std::string& url, const std::string& finalPath) -> long {
+                    const std::string tmpPath = finalPath + ".tmp";
+                    std::remove(tmpPath.c_str());
+                    long code = download::downloadFile(url, tmpPath, OFF);
+                    if (code >= 200 && code < 300 && !ProgressEvent::instance().getInterupt()) {
+                        std::remove(finalPath.c_str());
+                        if (std::rename(tmpPath.c_str(), finalPath.c_str()) != 0) {
+                            fs::copyFile(tmpPath, finalPath);
+                            std::remove(tmpPath.c_str());
+                        }
+                    }
+                    else {
+                        std::remove(tmpPath.c_str());
+                    }
+                    return code;
+                };
+
+                long status = downloadSafe(base + "InputTest-Pro.nro",
+                                           "/switch/InputTest-Pro/InputTest-Pro.nro");
+
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    status = downloadSafe(base + "InputTest-Pro.ovl",
+                                          "/switch/.overlays/InputTest-Pro.ovl");
+                }
+
+                ProgressEvent::instance().setStatusCode(status);
+            }));
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "InputTest-Pro instalado com sucesso!\n\n"
+            "• Abra o InputTest-Pro pelo Homebrew Menu para calibrar e exportar perfis.\n"
+            "• Opcional: abra o monitor rápido pelo Tesla / Ultrahand Overlay (L + D-Pad Baixo + R3).",
+            true));
+
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(itItem);
+
     // Secao 2: CardsNX (ad3333m/CardsNX) - Menu HOME Customizado
     this->addView(new brls::Header("CardsNX — Menu HOME Customizado (ad3333m/CardsNX)"));
 

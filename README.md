@@ -8,7 +8,7 @@
   ![Nintendo Switch](https://img.shields.io/badge/Nintendo%20Switch-Homebrew-7C3AED?style=for-the-badge&logo=nintendoswitch&logoColor=white)
   ![License](https://img.shields.io/badge/License-GPL--3.0-9333EA?style=for-the-badge)
   ![Author](https://img.shields.io/badge/Criador-FNS%20Oficial-C084FC?style=for-the-badge)
-  ![Version](https://img.shields.io/badge/Versão-v3.5.1-6D28D9?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Versão-v3.5.2-6D28D9?style=for-the-badge)
 
 </div>
 

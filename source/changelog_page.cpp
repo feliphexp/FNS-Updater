@@ -35,6 +35,11 @@ ChangelogPage::ChangelogPage() : AppletFrame(true, true)
         "\u2605 Adicionado o overlay AudioRouter-NX (feliphexp/AudioRouter-NX) na aba 'Homebrews FNS' com instalação atômica em 1 clique para /switch/.overlays/AudioRouter-NX.ovl.\n"
         "\u2605 Mixer independente (Jogo vs BGM/sys-tune), Ducking Auto, roteamento de saída em 1 clique, perfis de EQ e Modo Noite.");
 
+    verTitles.push_back("v3.5.2 — InputTest-Pro nos Homebrews FNS");
+    changes.push_back(
+        "\u2605 Adicionado o InputTest-Pro (feliphexp/InputTest-Pro) na aba 'Homebrews FNS' com instalação atômica em 1 clique do app (/switch/InputTest-Pro/InputTest-Pro.nro) + companion overlay (/switch/.overlays/InputTest-Pro.ovl).\n"
+        "\u2605 Calibrador completo de Deadzone, Drift, Snapback, Circularidade 360°, HD Rumble e Polling HID (P95/P99) com exportação atômica em /config/inputtest-pro/.");
+
     for (int i = verTitles.size() - 1; i >= 0; i--) {
         listItem = new brls::ListItem(verTitles[i]);
         std::string change = changes[i];
