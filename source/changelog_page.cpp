@@ -30,6 +30,11 @@ ChangelogPage::ChangelogPage() : AppletFrame(true, true)
         "\u2605 Perfis verificados fns-pack-1.0.0-ams-1.12.3-pkg3 e fns-pack-1.0.0-pkg3 com proteção total do executável FNS-Updater, emuMMC, saves e bootloader.\n"
         "\u2605 Compatibilidade completa com CardsNX, NXToggle, 90DNS Tester e tema Midnight Violet do FNS-Pack.");
 
+    verTitles.push_back("v3.5.1 — AudioRouter-NX nos Homebrews FNS");
+    changes.push_back(
+        "\u2605 Adicionado o overlay AudioRouter-NX (feliphexp/AudioRouter-NX) na aba 'Homebrews FNS' com instalação atômica em 1 clique para /switch/.overlays/AudioRouter-NX.ovl.\n"
+        "\u2605 Mixer independente (Jogo vs BGM/sys-tune), Ducking Auto, roteamento de saída em 1 clique, perfis de EQ e Modo Noite.");
+
     for (int i = verTitles.size() - 1; i >= 0; i--) {
         listItem = new brls::ListItem(verTitles[i]);
         std::string change = changes[i];

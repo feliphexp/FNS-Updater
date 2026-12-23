@@ -216,6 +216,64 @@ void FnsHomebrewsTab::populateHomebrews()
     });
     this->addView(spItem);
 
+    // AudioRouter-NX (Overlay Tesla/Ultrahand de Mixer, Roteamento de Saida e Modo Noite)
+    std::error_code arEc;
+    bool arInstalled = std::filesystem::exists("/switch/.overlays/AudioRouter-NX.ovl", arEc);
+    brls::ListItem* arItem = new brls::ListItem(
+        fmt::format("{}AudioRouter-NX (Mixer & Roteador de Áudio)", arInstalled ? "\u2605 " : ""),
+        "Overlay leve em /switch/.overlays/: mixer Jogo vs BGM, roteamento 1 clique, EQ e Modo Noite");
+    arItem->setValue(arInstalled ? "menus/fns_homebrews/installed"_i18n : "menus/fns_homebrews/download"_i18n);
+    arItem->setHeight(LISTITEM_HEIGHT + 22);
+    arItem->getClickEvent()->subscribe([](brls::View* view) {
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Baixando AudioRouter-NX");
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Deseja instalar o AudioRouter-NX (Overlay Tesla / Ultrahand)?\n\n"
+            "• Overlay: /switch/.overlays/AudioRouter-NX.ovl\n"
+            "• Config:  /config/audiorouter-nx/\n\n"
+            "Mixer independente (Jogo vs BGM/sys-tune), roteamento de saída em 1 clique, EQ e Modo Noite."));
+
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "menus/common/downloading"_i18n,
+            []() {
+                fs::createTree("/switch/.overlays/");
+                fs::createTree("/config/audiorouter-nx/");
+
+                const std::string url = fmt::format(
+                    "https://github.com/{}/AudioRouter-NX/releases/latest/download/AudioRouter-NX.ovl",
+                    GITHUB_USER);
+                const std::string finalPath = "/switch/.overlays/AudioRouter-NX.ovl";
+                const std::string tmpPath = finalPath + ".tmp";
+
+                std::remove(tmpPath.c_str());
+                long status = download::downloadFile(url, tmpPath, OFF);
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    std::remove(finalPath.c_str());
+                    if (std::rename(tmpPath.c_str(), finalPath.c_str()) != 0) {
+                        fs::copyFile(tmpPath, finalPath);
+                        std::remove(tmpPath.c_str());
+                    }
+                }
+                else {
+                    std::remove(tmpPath.c_str());
+                }
+
+                ProgressEvent::instance().setStatusCode(status);
+            }));
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "AudioRouter-NX instalado com sucesso em /switch/.overlays/AudioRouter-NX.ovl!\n\n"
+            "Abra o Tesla / Ultrahand Overlay (L + D-Pad Baixo + R3) e selecione AudioRouter-NX.",
+            true));
+
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(arItem);
+
     // Secao 2: CardsNX (ad3333m/CardsNX) - Menu HOME Customizado
     this->addView(new brls::Header("CardsNX — Menu HOME Customizado (ad3333m/CardsNX)"));
 
