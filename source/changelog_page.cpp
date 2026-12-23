@@ -40,6 +40,11 @@ ChangelogPage::ChangelogPage() : AppletFrame(true, true)
         "\u2605 Adicionado o InputTest-Pro (feliphexp/InputTest-Pro) na aba 'Homebrews FNS' com instalação atômica em 1 clique do app (/switch/InputTest-Pro/InputTest-Pro.nro) + companion overlay (/switch/.overlays/InputTest-Pro.ovl).\n"
         "\u2605 Calibrador completo de Deadzone, Drift, Snapback, Circularidade 360°, HD Rumble e Polling HID (P95/P99) com exportação atômica em /config/inputtest-pro/.");
 
+    verTitles.push_back("v3.5.3 — VoltLab-NX nos Homebrews FNS");
+    changes.push_back(
+        "\u2605 Adicionado o VoltLab-NX (feliphexp/VoltLab-NX) na aba 'Homebrews FNS' com instalação atômica em 1 clique da suíte completa: App Borealis (/switch/VoltLab-NX/VoltLab-NX.nro), Overlay Tesla (/switch/.overlays/VoltLab-NX.ovl) e Sysmodule ChargeGuard-NX (/atmosphere/contents/010000000000BA77/).\n"
+        "\u2605 Diagnóstico completo de bateria (BattHealth-Lab), analisador de carregador USB-C PD (VoltCheck-NX), limitador de carga com Pausa Térmica e Top-Up 100% (ChargeGuard-NX) e calibrador com gráfico de descarga (BattCalib-Helper).");
+
     for (int i = verTitles.size() - 1; i >= 0; i--) {
         listItem = new brls::ListItem(verTitles[i]);
         std::string change = changes[i];

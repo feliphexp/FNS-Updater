@@ -346,6 +346,99 @@ void FnsHomebrewsTab::populateHomebrews()
     });
     this->addView(itItem);
 
+    // VoltLab-NX (Suíte Unificada: BattHealth-Lab, VoltCheck-NX, ChargeGuard-NX Sysmodule & BattCalib-Helper)
+    std::error_code vlEc;
+    bool vlInstalled = std::filesystem::exists("/switch/VoltLab-NX/VoltLab-NX.nro", vlEc) &&
+                       std::filesystem::exists("/switch/.overlays/VoltLab-NX.ovl", vlEc) &&
+                       std::filesystem::exists("/atmosphere/contents/010000000000BA77/exefs.nsp", vlEc);
+    brls::ListItem* vlItem = new brls::ListItem(
+        fmt::format("{}VoltLab-NX (Bateria, Carregador PD & ChargeGuard)", vlInstalled ? "\u2605 " : ""),
+        "Instala App (.nro) + Overlay (.ovl) + Sysmodule ChargeGuard-NX: saúde real, W/V/mA, limite 80% e calibração");
+    vlItem->setValue(vlInstalled ? "menus/fns_homebrews/installed"_i18n : "menus/fns_homebrews/download"_i18n);
+    vlItem->setHeight(LISTITEM_HEIGHT + 22);
+    vlItem->getClickEvent()->subscribe([](brls::View* view) {
+        brls::StagedAppletFrame* stagedFrame = new brls::StagedAppletFrame();
+        stagedFrame->setTitle("Baixando VoltLab-NX Completo");
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "Deseja instalar o VoltLab-NX Completo (App + Overlay + Sysmodule ChargeGuard-NX)?\n\n"
+            "• App:       /switch/VoltLab-NX/VoltLab-NX.nro\n"
+            "• Overlay:   /switch/.overlays/VoltLab-NX.ovl\n"
+            "• Sysmodule: /atmosphere/contents/010000000000BA77/exefs.nsp\n"
+            "• Auto-boot: /atmosphere/contents/010000000000BA77/flags/boot2.flag\n"
+            "• Config:    /config/voltlab-nx/config.ini\n\n"
+            "Inclui VoltCheck-NX (W/V/mA e veredito do carregador), BattHealth-Lab (saúde real e sag), ChargeGuard-NX (limite de carga, pausa térmica e Top-Up 100%) e BattCalib-Helper."));
+
+        stagedFrame->addStage(new WorkerPage(
+            stagedFrame,
+            "menus/common/downloading"_i18n,
+            []() {
+                fs::createTree("/switch/VoltLab-NX/");
+                fs::createTree("/switch/.overlays/");
+                fs::createTree("/atmosphere/contents/010000000000BA77/flags/");
+                fs::createTree("/config/voltlab-nx/logs/");
+
+                const std::string base = fmt::format(
+                    "https://github.com/{}/VoltLab-NX/releases/latest/download/",
+                    GITHUB_USER);
+
+                auto downloadSafe = [](const std::string& url, const std::string& finalPath) -> long {
+                    const std::string tmpPath = finalPath + ".tmp";
+                    std::remove(tmpPath.c_str());
+                    long code = download::downloadFile(url, tmpPath, OFF);
+                    if (code >= 200 && code < 300 && !ProgressEvent::instance().getInterupt()) {
+                        std::remove(finalPath.c_str());
+                        if (std::rename(tmpPath.c_str(), finalPath.c_str()) != 0) {
+                            fs::copyFile(tmpPath, finalPath);
+                            std::remove(tmpPath.c_str());
+                        }
+                    }
+                    else {
+                        std::remove(tmpPath.c_str());
+                    }
+                    return code;
+                };
+
+                long status = downloadSafe(base + "VoltLab-NX.nro",
+                                           "/switch/VoltLab-NX/VoltLab-NX.nro");
+
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    status = downloadSafe(base + "VoltLab-NX.ovl",
+                                          "/switch/.overlays/VoltLab-NX.ovl");
+                }
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    status = downloadSafe(base + "exefs.nsp",
+                                          "/atmosphere/contents/010000000000BA77/exefs.nsp");
+                }
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt()) {
+                    downloadSafe(base + "toolbox.json",
+                                 "/atmosphere/contents/010000000000BA77/toolbox.json");
+                    // Cria boot2.flag para iniciar o ChargeGuard-NX automaticamente com o Atmosphere
+                    std::ofstream bootFlag("/atmosphere/contents/010000000000BA77/flags/boot2.flag", std::ios::binary);
+                }
+
+                std::error_code cfgEc;
+                if (status >= 200 && status < 300 && !ProgressEvent::instance().getInterupt() &&
+                    !std::filesystem::exists("/config/voltlab-nx/config.ini", cfgEc)) {
+                    downloadSafe(base + "config.ini", "/config/voltlab-nx/config.ini");
+                }
+
+                ProgressEvent::instance().setStatusCode(status);
+            }));
+
+        stagedFrame->addStage(new ConfirmPage(
+            stagedFrame,
+            "VoltLab-NX instalado com sucesso!\n\n"
+            "• Abra o VoltLab-NX pelo Homebrew Menu para diagnósticos completos e calibração.\n"
+            "• Abra o VoltLab-NX Overlay pelo Tesla / Ultrahand (L + D-Pad Baixo + R3).\n"
+            "• Reinicie o Switch (ou use o Sysmodules Toolbox) para ativar o ChargeGuard-NX em segundo plano.",
+            true));
+
+        brls::Application::pushView(stagedFrame);
+    });
+    this->addView(vlItem);
+
     // Secao 2: CardsNX (ad3333m/CardsNX) - Menu HOME Customizado
     this->addView(new brls::Header("CardsNX — Menu HOME Customizado (ad3333m/CardsNX)"));
 
